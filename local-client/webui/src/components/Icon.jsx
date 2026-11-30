@@ -29,6 +29,7 @@ const PATHS = {
   book: 'M4 5.5A1.5 1.5 0 0 1 5.5 4H19v16H5.5A1.5 1.5 0 0 1 4 18.5v-13ZM8 8h7M8 12h7',
   sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-14v2m0 18v-2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4',
   moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z',
+  monitor: 'M4 5h16v11H4zM12 16v4M9 20h6',
 }
 
 export default function Icon({ name, size = 18, strokeWidth = 1.7, className = '', style }) {

@@ -4,12 +4,12 @@ import {
   createBackup, listBackups, backupDownloadUrl,
   testAiConnection, listAiModels, verifyAiModel,
 } from '../api'
-import { getTheme, toggleTheme } from '../theme'
+import { getTheme, applyTheme, getEffectiveTheme } from '../theme'
 import { t } from '../i18n'
 import Icon from '../components/Icon'
 import {
   Badge, Button, Card, CardHeader, Dialog, Field, Input, PageHeader,
-  SectionTitle, Select, Skeleton, Switch, useToast,
+  SectionTitle, SegmentedControl, Select, Skeleton, Switch, useToast,
 } from '../ui'
 
 export default function Configuracoes() {
@@ -26,6 +26,48 @@ export default function Configuracoes() {
   const [modeloEscolhido, setModeloEscolhido] = useState('')
   // aparência
   const [tema, setTema] = useState(getTheme())
+  const [temaEfetivo, setTemaEfetivo] = useState(() => getEffectiveTheme())
+
+  useEffect(() => {
+    // Acompanha trocas do SO quando a preferência é "sistema".
+    try {
+      const mq = window.matchMedia('(prefers-color-scheme: light)')
+      const onChange = () => setTemaEfetivo(getEffectiveTheme())
+      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange)
+      else if (typeof mq.addListener === 'function') mq.addListener(onChange)
+      return () => {
+        if (typeof mq.removeEventListener === 'function') mq.removeEventListener('change', onChange)
+        else if (typeof mq.removeListener === 'function') mq.removeListener(onChange)
+      }
+    } catch {
+      return undefined
+    }
+  }, [])
+
+  // Mantém a tela sincronizada quando o tema muda em outro lugar (ex.: Topbar).
+  useEffect(() => {
+    const sync = () => {
+      setTema(getTheme())
+      setTemaEfetivo(getEffectiveTheme())
+    }
+    const onCustom = (e) => {
+      if (e?.detail) {
+        setTema(e.detail)
+        setTemaEfetivo(getEffectiveTheme())
+      } else sync()
+    }
+    window.addEventListener('storage', sync)
+    window.addEventListener('relay-theme-change', onCustom)
+    return () => {
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('relay-theme-change', onCustom)
+    }
+  }, [])
+
+  const trocarTema = (valor) => {
+    setTema(applyTheme(valor))
+    setTemaEfetivo(getEffectiveTheme())
+  }
   // backup do banco (quem copia é a API; a tela só dispara e mostra)
   const [backupando, setBackupando] = useState(false)
   const [backups, setBackups] = useState([])
@@ -63,8 +105,6 @@ export default function Configuracoes() {
       /* sem backup ainda é normal */
     }
   }
-
-  const trocarTema = () => setTema(toggleTheme())
 
   const flash = (msg) => toast?.({ title: msg, tone: 'success' })
 
@@ -220,12 +260,24 @@ export default function Configuracoes() {
       <Card>
         <CardHeader title={t('Aparência')} description={t('Tema atual:')} />
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Badge variant="accent" size="md">{tema === 'dark' ? t('Escuro') : t('Claro')}</Badge>
-          <Button variant="secondary" size="sm" onClick={trocarTema}>
-            <Icon name={tema === 'dark' ? 'sun' : 'moon'} size={15} />
-            {tema === 'dark' ? t('Usar tema claro') : t('Usar tema escuro')}
-          </Button>
+          <Badge variant="accent" size="md">
+            {tema === 'dark' ? t('Escuro') : tema === 'light' ? t('Claro') : t('Sistema')}
+            {tema === 'system' ? ` · ${temaEfetivo === 'light' ? t('claro agora') : t('escuro agora')}` : ''}
+          </Badge>
+          <SegmentedControl
+            options={[
+              { value: 'light', label: t('Claro') },
+              { value: 'dark', label: t('Escuro') },
+              { value: 'system', label: t('Sistema') },
+            ]}
+            value={tema}
+            onChange={trocarTema}
+            ariaLabel={t('Tema da interface')}
+          />
         </div>
+        <p className="mt-2 text-xs text-fg-muted">
+          {t('Sistema segue o tema do computador automaticamente.')}
+        </p>
       </Card>
 
       <Card>

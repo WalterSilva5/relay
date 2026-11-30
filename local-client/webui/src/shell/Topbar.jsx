@@ -3,11 +3,37 @@ import Icon from '../components/Icon.jsx'
 import { t } from '../i18n'
 import { getTheme, applyTheme } from '../theme.js'
 
+// Ordem do ciclo: escuro -> claro -> sistema -> escuro.
+const NEXT = { dark: 'light', light: 'system', system: 'dark' }
+const META = {
+  dark: { icon: 'sun', title: 'Tema claro' },
+  light: { icon: 'monitor', title: 'Tema do sistema' },
+  system: { icon: 'moon', title: 'Tema escuro' },
+}
+
 // Barra superior do shell: busca global, tema e (no mobile) o botão do menu.
 export default function Topbar({ onOpenPalette, onOpenNav }) {
   const [theme, setTheme] = useState(() => getTheme())
 
   useEffect(() => { applyTheme(theme) }, [theme])
+
+  // Mantém o botão sincronizado quando o tema muda em outro lugar
+  // (ex.: Configurações), sem recarregar a página.
+  useEffect(() => {
+    const sync = () => setTheme(getTheme())
+    const onCustom = (e) => {
+      if (e?.detail) setTheme(e.detail)
+      else sync()
+    }
+    window.addEventListener('storage', sync)
+    window.addEventListener('relay-theme-change', onCustom)
+    return () => {
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('relay-theme-change', onCustom)
+    }
+  }, [])
+
+  const meta = META[theme] || META.dark
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 md:px-5">
@@ -35,12 +61,12 @@ export default function Topbar({ onOpenPalette, onOpenNav }) {
       <div className="ml-auto flex items-center gap-1.5">
         <button
           type="button"
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          onClick={() => setTheme((atual) => NEXT[atual] || 'dark')}
           className="grid size-8 place-items-center rounded-md text-fg-muted transition hover:bg-surface-2 hover:text-fg"
-          title={theme === 'dark' ? t('Tema claro') : t('Tema escuro')}
-          aria-label={theme === 'dark' ? t('Tema claro') : t('Tema escuro')}
+          title={t(meta.title)}
+          aria-label={t(meta.title)}
         >
-          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+          <Icon name={meta.icon} size={16} />
         </button>
       </div>
     </header>

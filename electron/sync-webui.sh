@@ -15,6 +15,8 @@ SRC="$ROOT/local-client/webui/dist"
 DESTINOS=(
   "$ROOT/local-client/dist-sidecar/webui-dist"
   "$ROOT/electron/dist/linux-unpacked/resources/sidecar/webui-dist"
+  "$ROOT/desktop-tauri/src-tauri/target/release/sidecar/webui-dist"
+  "$ROOT/desktop-tauri/src-tauri/target/debug/sidecar/webui-dist"
 )
 
 [ -f "$SRC/index.html" ] || { echo "build não encontrado: $SRC (rode 'cd local-client/webui && npm run build')"; exit 1; }
