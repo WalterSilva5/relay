@@ -253,6 +253,7 @@ shell ganhou uma frente Tauri:
   marcador verde, cards/KPIs densos, tabelas com números mono à direita.
 - **Tauri v2:** `desktop-tauri/` sobe/reaproveita o mesmo `relay-server` na 9777
   e abre a mesma UI. Release Linux de **6,4 MB**; janela “Relay” e
-  `/api/health` validados. Electron continua padrão até a paridade de
-  hotkey/tray/notificações/deep-link/auto-update (ver `docs/tauri-migration.md`).
+  `/api/health` validados. **Tauri é o padrão** de menu/autostart/`relay://`
+  desde 30/11; Electron fica como fallback até hotkey/notificações/auto-update
+  (ver `docs/tauri-migration.md`).
 - **Prints:** recapturados no workspace **Exemplo** com o tema desk dark.

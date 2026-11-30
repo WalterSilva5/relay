@@ -29,8 +29,14 @@ struct AppDirs {
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             show_main_window(app);
+            let route = parse_route_from(&args);
+            if !route.is_empty() {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.eval(&format!("window.location.href = \"{BASE}{route}\";"));
+                }
+            }
         }))
         .setup(|app| {
             let dirs = AppDirs::resolve(app)?;
@@ -53,6 +59,13 @@ fn main() {
 
             #[cfg(feature = "tray")]
             {
+                let window_close = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = window_close.hide();
+                    }
+                });
                 if let Err(error) = setup_tray(app.handle()) {
                     eprintln!("tray indisponível ({error}); seguindo sem tray");
                 }
@@ -188,11 +201,15 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 fn parse_route() -> String {
-    for arg in std::env::args().skip(1) {
+    parse_route_from(&std::env::args().collect::<Vec<_>>())
+}
+
+fn parse_route_from(args: &[String]) -> String {
+    for arg in args.iter().skip(1) {
         let raw = arg
             .strip_prefix("--route=")
             .or_else(|| arg.strip_prefix("--view="))
-            .unwrap_or(&arg);
+            .unwrap_or(arg);
         let raw = raw.strip_prefix("relay://").unwrap_or(raw);
         let raw = raw.trim_start_matches('/');
         if raw.is_empty() {

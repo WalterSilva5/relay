@@ -1,6 +1,6 @@
 # ADR-0002 — Tema Polymarket Desk + shell Tauri v2 (migração paralela)
 
-Data: 2026-11-30 · Status: **aceito para migração** (Electron segue como padrão até a paridade)
+Data: 2026-11-30 · Status: **Tauri é o padrão desde 30/11/2026**; Electron fica como fallback até a paridade total
 
 ## Contexto
 
@@ -23,8 +23,9 @@ tray opcional e ciclo de vida do sidecar.
    - sidebar 264px, item ativo verde preenchido, título com marcador verde.
 2. **Criar o shell Tauri v2** em `desktop-tauri/` **em paralelo**, reutilizando
    a mesma UI e o mesmo sidecar Python (`relay-server --port 9777`).
-3. **Electron continua o caminho padrão** (autostart, menu, `relay://`) até a
-   paridade dos recursos nativos. Nada de trocar o padrão no meio da migração.
+3. **Tauri é o padrão** de menu/autostart/`relay://` desde 30/11/2026; o
+   Electron fica instalado como fallback e pode ser reativado com
+   `RELAY_INSTALL_ELECTRON=1 ./electron/install-desktop.sh`.
 
 ## Arquitetura
 
@@ -56,10 +57,10 @@ Tauri (Rust, WebView do sistema)
 | Janela/WebView + sidecar | sim | sim |
 | Instância única | sim | sim |
 | Rota inicial | sim | básica |
-| Tray | sim | opcional (`--features tray`) |
+| Tray | sim | sim (release com tray) |
 | Hotkey global de gravação | sim | pendente |
 | Notificações | sim | pendente |
-| `relay://` | sim | pendente |
+| `relay://` | sim | sim (rota na instância única) |
 | Auto-update | sim | pendente |
 | AppImage/deb | sim | alvo configurado; falta validar bundle |
 

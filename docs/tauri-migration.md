@@ -1,6 +1,6 @@
 # Migração para Tauri v2 + tema desk
 
-Data: 2026-11-30 · Status: **shell Tauri em paralelo; Electron é o padrão**
+Data: 2026-11-30 · Status: **Tauri é o padrão**; Electron é fallback
 
 ## O que já está pronto
 
@@ -16,9 +16,13 @@ Data: 2026-11-30 · Status: **shell Tauri em paralelo; Electron é o padrão**
   empacotado fica em ~270 MB porque carrega o sidecar Python (~170 MB) e as
   bibliotecas WebKit exigidas no bundle.
 - **Evidência de execução:** binário `desktop-tauri/src-tauri/target/release/relay`
-  abriu a janela “Relay”, reutilizou o sidecar existente e `/api/health`
-  respondeu `{"status":"ok"}`. O AppImage `Relay_0.1.0_amd64.AppImage`
-  (270 MB) também foi gerado em `src-tauri/target/release/bundle/appimage/`.
+  abriu a janela “Relay”, subiu o sidecar em
+  `target/release/sidecar/relay-server` e `/api/health` respondeu
+  `{"status":"ok"}`. O AppImage `Relay_0.1.0_amd64.AppImage` (270 MB) também
+  foi gerado em `src-tauri/target/release/bundle/appimage/`.
+- **Atalho/autostart:** `relay.desktop` e `~/.config/autostart/relay.desktop`
+  apontam para `desktop-tauri/relay-tauri.sh`; `relay://` passa por
+  `relay-open.sh`, que prefere o Tauri.
 
 ## Build
 
@@ -31,8 +35,8 @@ cd local-client/webui && npm run build && cd ../..
 # shell Tauri
 cd desktop-tauri
 npm install
-npx tauri build --debug --no-bundle    # desenvolvimento
-npx tauri build --no-bundle            # release
+npx tauri build --debug --no-bundle --features tray   # desenvolvimento
+npx tauri build --no-bundle --features tray           # release
 ./relay-tauri.sh
 ```
 
@@ -41,24 +45,22 @@ npx tauri build --no-bundle            # release
 - Fallback de dev: `local-client/.venv/bin/python -m relay.webmain --port 9777`.
 - Log: `~/.config/Relay/tauri-sidecar.log`.
 
-## O que falta para trocar o padrão
+## O que falta para a paridade total
+
+Já está pronto: janela/sidecar, instância única, tray básico (mostrar/recarregar/
+sair, fecha para a bandeja), `relay://` via `relay-open.sh` + single-instance,
+AppImage e autostart/menu.
 
 1. **Hotkey global de gravação** (`Ctrl+Shift+R`) via
    `tauri-plugin-global-shortcut`, chamando `/api/recordings/live/start|stop`.
 2. **Notificações nativas** (`tauri-plugin-notification`) para gravação/erros.
-3. **Tray completo** (abrir, gravar/parar, recarregar, sair) e validar
-   `libayatana-appindicator` no ambiente.
-4. **Deep links `relay://`** (`tauri-plugin-deep-link` + single-instance).
-5. **Auto-update** e assinatura dos artefatos.
-6. **Bundle AppImage/deb** do Tauri com o sidecar e smoke test em máquina limpa.
-7. **Autostart** e `.desktop` apontando para o binário Tauri **só depois** de
-   1–6 verdes.
+3. **Tray com gravar/parar** (hoje só mostrar/recarregar/sair).
+4. **Auto-update** e assinatura dos artefatos.
+5. **`.deb` Tauri** + smoke test em máquina limpa (AppImage já gerado).
+6. Passada visual no WebKitGTK (inputs/scroll/portal).
 
-Até lá:
-
-- autostart/menu/`relay://` continuam no Electron;
-- `desktop-tauri/relay-tauri.sh` é opt-in para validação;
-- rollback é simples: não instalar/executar o Tauri.
+Rollback: `RELAY_INSTALL_ELECTRON=1 ./electron/install-desktop.sh` devolve
+menu/autostart ao Electron. O binário Tauri e o AppImage continuam disponíveis.
 
 ## Riscos
 

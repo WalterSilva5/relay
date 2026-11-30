@@ -2,9 +2,9 @@
 
 # Relay
 
-Aplicação desktop para gestão de projetos, diário de trabalho e estudos — shell **Electron** (com **Tauri v2 em migração**) sobre a web UI **React** (`local-client/webui`) e um **sidecar Python** (FastAPI + SQLite + IA + transcrição) — com API REST embutida para integração com agentes de IA.
+Aplicação desktop para gestão de projetos, diário de trabalho e estudos — shell **Tauri v2** (Electron como fallback) sobre a web UI **React** (`local-client/webui`) e um **sidecar Python** (FastAPI + SQLite + IA + transcrição) — com API REST embutida para integração com agentes de IA.
 
-> 🖼️ As capturas de tela são do app Electron (shell + web UI), em 1440×900 — ver [Capturas de tela](#capturas-de-tela).
+> 🖼️ As capturas de tela são da UI React no app (Tauri/Electron), em 1440×900 — ver [Capturas de tela](#capturas-de-tela).
 
 ## O que é
 
@@ -32,8 +32,8 @@ Três caminhos, em ordem de prioridade:
 
 | Caminho | Status | Comando |
 |---|---|---|
-| **Electron** (shell + web UI) | principal (até a paridade Tauri) | `cd electron && npm run dev` |
-| **Tauri v2** (migração) | opt-in / em validação | `cd desktop-tauri && npm run dev` |
+| **Tauri v2** (shell + web UI) | **principal** | `cd desktop-tauri && ./relay-tauri.sh` |
+| **Electron** (shell + web UI) | fallback até a paridade total | `cd electron && npm run dev` |
 | **API + web no navegador** | principal para headless/servidor | `cd local-client && ./run-web.sh` |
 | **GUI PySide6** | legado em transição | `cd local-client && ./run.sh` (ou `python -m relay`) |
 
@@ -149,8 +149,9 @@ O agente deve:
 1. Instalar os pré-requisitos acima para o SO do usuário.
 2. Clonar o repositório: `git clone https://github.com/WalterSilva5/relay.git`
 3. Rodar o instalador dentro de `local-client/`: **`./install.sh`** (Linux/macOS) ou **`.\install.ps1`** (Windows/PowerShell) — cria um `.venv`, instala as dependências Python (`pip install -e .`), valida e builda a web UI quando o `npm` está presente.
-4. Instalar o shell: `cd electron && npm install`.
-5. Rodar: `npm run dev` em `electron/`. O Electron sobe o sidecar Python do `.venv` e abre a web UI na janela; a API fica em `http://127.0.0.1:9777/api`.
+4. Instalar o shell: `cd desktop-tauri && npm install` (Tauri; requer Rust/WebKitGTK).
+5. Rodar: `./relay-tauri.sh` em `desktop-tauri/`. O Tauri sobe o sidecar Python e abre a web UI; a API fica em `http://127.0.0.1:9777/api`.
+   - Fallback: `cd electron && npm install && npm run dev`.
 6. Abrir **Configurações** e configurar um provedor de IA (base URL, modelo, API key) para habilitar o assistente e o copiloto de reunião.
 7. Na aba **Skills**, instalar as skills no diretório do projeto do usuário — elas ensinam o agente a usar a API do Relay para criar tarefas, documentar progresso e gerar relatórios.
 8. *(Opcional)* Empacotar: `cd electron && npm run dist` (AppImage + .deb) — ver [docs/e3-packaging.md](docs/e3-packaging.md).
@@ -354,7 +355,7 @@ As capturas antigas da GUI Qt (legado) continuam em `local-client/docs/screensho
 ```
 relay/
 ├── electron/                  # Shell desktop (Electron): janela, tray, hotkey, update
-├── desktop-tauri/             # Shell Tauri v2 (migração paralela; Electron é o padrão)
+├── desktop-tauri/             # Shell Tauri v2 (padrão atual; Electron é fallback)
 │   ├── main.js                # processo principal + ciclo de vida do sidecar
 │   ├── preload.js
 │   ├── assets/                # ícone

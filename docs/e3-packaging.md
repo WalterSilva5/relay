@@ -1,9 +1,10 @@
 # E3 — Empacotamento e release do Relay Desktop
 
 Runbook de release: web UI → sidecar Python → Electron → publicar → auto-update.
-Alvo suportado nesta etapa: **Linux (AppImage + deb)**. Os pacotes oficiais
-continuam sendo gerados pelo Electron; o shell **Tauri v2** está em migração
-paralela (`desktop-tauri/`) e ainda não substitui o instalador. Windows/macOS ficam para depois.
+Alvo suportado nesta etapa: **Linux (AppImage + deb)**. O shell padrão agora é
+**Tauri v2** (`desktop-tauri/`); o Electron segue como fallback. O AppImage Tauri
+de 270 MB já é gerado em `desktop-tauri/src-tauri/target/release/bundle/appimage/`;
+o `.deb` Tauri ainda falta validar. Windows/macOS ficam para depois.
 
 ## Início no dia a dia (Electron é o padrão)
 

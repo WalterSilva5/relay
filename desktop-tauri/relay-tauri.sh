@@ -8,5 +8,10 @@ for BIN in "$DIR/src-tauri/target/release/relay" "$DIR/src-tauri/target/debug/re
     exec "$BIN" "$@"
   fi
 done
-echo "relay-tauri: binário não encontrado. Rode: cd desktop-tauri && npm install && npx tauri build --debug --no-bundle" >&2
+ELECTRON="$DIR/../electron/relay-electron.sh"
+if [ -x "$ELECTRON" ]; then
+  echo "relay-tauri: binário Tauri ausente; usando fallback Electron" >&2
+  exec "$ELECTRON" "$@"
+fi
+echo "relay-tauri: binário não encontrado. Rode: cd desktop-tauri && npm install && npx tauri build --debug --no-bundle --features tray" >&2
 exit 1

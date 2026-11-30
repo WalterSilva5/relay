@@ -69,18 +69,23 @@ echo ""
 echo "=== Instalação concluída ==="
 echo ""
 
-# Atalhos do menu: o app oficial agora é o Electron (electron/relay-electron.sh).
-DESKTOP_INSTALLER="../electron/install-desktop.sh"
+# Atalhos do menu: o app oficial agora é o Tauri; Electron fica de fallback.
+DESKTOP_INSTALLER="../desktop-tauri/install-desktop.sh"
+if [ ! -x "$DESKTOP_INSTALLER" ]; then
+    DESKTOP_INSTALLER="../electron/install-desktop.sh"
+fi
 if [ -x "$DESKTOP_INSTALLER" ]; then
-    echo "Instalando atalhos do Relay Desktop (Electron)..."
+    echo "Instalando atalhos do Relay Desktop (Tauri; fallback Electron)..."
     "$DESKTOP_INSTALLER" || echo "  atalhos: falhou — rode $DESKTOP_INSTALLER manualmente"
     echo ""
 else
-    echo "Atalhos do Electron não encontrados em $DESKTOP_INSTALLER (pulando)."
+    echo "Instalador de atalhos não encontrado (pulando)."
     echo ""
 fi
 
-echo "Para executar (padrão: Electron):"
+echo "Para executar (padrão: Tauri):"
+echo "  ../desktop-tauri/relay-tauri.sh"
+echo "Fallback Electron:"
 echo "  ../electron/relay-electron.sh"
 echo "  # ou pelo menu do sistema: Relay"
 echo ""

@@ -118,8 +118,13 @@ fi
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$APP_DIR/.." && pwd)"
+TAURI_LAUNCHER="$ROOT_DIR/desktop-tauri/relay-tauri.sh"
 LAUNCHER="$ROOT_DIR/electron/relay-electron.sh"
 
+# Tauri é o padrão; Electron fica como fallback.
+if [ -x "$TAURI_LAUNCHER" ]; then
+  exec "$TAURI_LAUNCHER" --route="$ROUTE"
+fi
 if [ -x "$LAUNCHER" ]; then
   exec "$LAUNCHER" --route="$ROUTE"
 fi

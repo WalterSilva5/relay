@@ -4,7 +4,7 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$DIR/.." && pwd)"
-ARGS=()
+ARGS=(--features tray)
 [ "${1:-}" = "--no-bundle" ] && ARGS+=(--no-bundle)
 
 echo "==> web UI"

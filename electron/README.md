@@ -27,12 +27,13 @@ cd electron
 ./relay-electron.sh --check          # só resolve e imprime o binário
 ```
 
-Para instalar no menu do usuário, registrar `relay://` e iniciar o Electron no login:
+O Electron é **fallback** desde 30/11/2026; menu, `relay://` e autostart agora
+apontam para o Tauri. Para instalar o Electron explicitamente:
 
 ```bash
-./install-desktop.sh                 # menu + relay:// + autostart do login
-./install-desktop.sh --no-autostart  # só menu/URL, sem mexer no login
-./install-desktop.sh --uninstall     # remove atalhos e autostart deste repo
+RELAY_INSTALL_ELECTRON=1 ./install-desktop.sh
+# sem a variável, o instalador delega ao desktop-tauri/install-desktop.sh
+./install-desktop.sh --uninstall     # remove atalhos/autostart
 ```
 
 O autostart é gravado em `~/.config/autostart/relay.desktop` apontando para

@@ -20,6 +20,13 @@ set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# Tauri é o padrão desde a migração; este instalador vira fallback explícito.
+TAURI_INSTALLER="$ROOT_DIR/desktop-tauri/install-desktop.sh"
+if [ -x "$TAURI_INSTALLER" ] && [ "${RELAY_INSTALL_ELECTRON:-0}" != "1" ]; then
+  exec "$TAURI_INSTALLER" "$@"
+fi
+
 LAUNCHER="$SCRIPT_DIR/relay-electron.sh"
 OPEN_SCRIPT="$ROOT_DIR/local-client/relay-open.sh"
 ICON="$SCRIPT_DIR/assets/icon.png"
