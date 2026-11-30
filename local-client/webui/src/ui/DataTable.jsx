@@ -114,7 +114,7 @@ export function DataTable({
                   {columns.map((column) => (
                     <td
                       key={column.key}
-                      className={clsx(padding, ALIGN[column.align] || ALIGN.left, columnVisibility(column))}
+                      className={clsx(padding, ALIGN[column.align] || ALIGN.left, columnVisibility(column), column.align === 'right' && 'font-mono tabular-nums')}
                     >
                       <Skeleton
                         h="h-3"

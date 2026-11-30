@@ -5,13 +5,13 @@ React). As imagens antigas da GUI Qt continuam em
 `local-client/docs/screenshots/` apenas como referência histórica — não
 representam mais a UI principal.
 
-## Estado atual (26/11/2026)
+## Estado atual (30/11/2026)
 
 - Os 5 prints essenciais foram recapturados do app Electron empacotado
-  (1440×900, tema claro, **workspace Exemplo / projeto Portal do Cliente — DEMO**)
+  (1440×900, **tema desk dark**, **workspace Exemplo / projeto Portal do Cliente — DEMO**)
   e já são usados em `README.md` e `README.en.md`.
-- A captura reflete o design system v2: menu com **Board primeiro**, itens com
-  borda, paleta azul corporativa de alto contraste.
+- A captura reflete o **tema Polymarket Desk**: dark navy, verde de ação, números
+  mono, rótulos uppercase e painéis densos. O menu mantém **Board primeiro**.
 - O Electron limpa o cache da UI a cada boot; se uma janela antiga continuar
   aberta, feche pela bandeja (**Sair**) e abra de novo antes de capturar.
 
@@ -20,7 +20,7 @@ representam mais a UI principal.
 | Item | Valor |
 |---|---|
 | Resolução | **1440×900** (janela do app nesse tamanho; sem barras do sistema) |
-| Tema | claro (dark é opcional, sufixo `-dark`) |
+| Tema | **dark** (padrão do desk); claro opcional com sufixo `-light` |
 | Formato | PNG otimizado, mesmo nome do arquivo da tabela abaixo |
 | Conteúdo | **workspace Exemplo**, projeto **Portal do Cliente (DEMO)**; tarefas, pessoas, reunião e review fictícios, sem dados reais/sensíveis |
 | Onde salvar | `docs/prints/` (este diretório) |
@@ -33,23 +33,26 @@ RELAY_ELECTRON_ARGS="--remote-debugging-port=9222" ./electron/relay-electron.sh
 
 # alternativa no navegador (mesma API/web UI)
 cd local-client && ./run-web.sh   # http://127.0.0.1:9777/
+
+# shell Tauri (mesma UI; ainda em migração)
+cd desktop-tauri && ./relay-tauri.sh
 ```
 
 ## Os 5 prints essenciais
 
 | # | Arquivo | Tela / rota | Estado que deve exibir |
 |---|---|---|---|
-| 1 | `dashboard.png` | `/dashboard` | Workspace Exemplo com KPIs (26 tarefas, 7 entregues, lead/cycle de 144h), digest do standup, atividade recente de tarefas fictícias e o projeto Portal do Cliente. Menu com Board primeiro e itens com borda. |
-| 2 | `board.png` | `/board/<projectId>` | Board do projeto Portal do Cliente (DEMO), sprint 12 ativa, colunas To do/Approved/Refinement/Ready for Dev populadas, cards com prioridade, labels, avatar, sprint, responsável e previsão de entrega. |
-| 3 | `metricas.png` | `/metricas` | KPIs do workspace Exemplo (26 tarefas, 7 entregues, 3 concluídas, lead/cycle de 144h), throughput semanal e distribuição por tipo/prioridade. |
+| 1 | `dashboard.png` | `/dashboard` | Workspace Exemplo com KPIs em mono (26 tarefas, 7 entregues, lead/cycle de 144h), digest, atividade recente e projeto Portal do Cliente. Tema desk dark, título com marcador verde. |
+| 2 | `board.png` | `/board/<projectId>` | Board do projeto Portal do Cliente (DEMO) no tema desk: sprint 12 ativa, colunas populadas, cards densos com prioridade, labels, avatar, sprint e responsável; botão primário verde. |
+| 3 | `metricas.png` | `/metricas` | KPIs do workspace Exemplo em mono, throughput semanal e distribuição por tipo/prioridade, no tema desk dark. |
 | 4 | `reviews-pr.png` | `/reviews-pr` | Review fictício do PR #128 (`portal/web`, autoria Ana Souza), com veredito “Aprovar com sugestões” e status Rascunho, além dos cards de pasta de destino e novo review. |
-| 5 | `reunioes.png` | `/reunioes` | Duas reuniões fictícias: “Daily de produto — 25/11” (contexto do projeto Portal do Cliente, com resumo e seções) e “Workshop: descoberta de melhorias” (sem projeto). |
+| 5 | `reunioes.png` | `/reunioes` | Duas reuniões fictícias: “Daily de produto — 25/11” (contexto do projeto, com resumo/seções) e “Workshop: descoberta de melhorias”, no tema desk dark. |
 
 ## Checklist antes de publicar
 
 - [x] Os 5 arquivos existem em `docs/prints/` com os nomes da tabela.
 - [x] Nenhum dado sensível visível (projeto/workspace de demonstração).
-- [x] Janela em 1440×900, tema claro, sem notificações ou overlays do sistema.
+- [x] Janela em 1440×900, tema desk dark, sem notificações ou overlays do sistema.
 - [x] READMEs atualizados para exibir as imagens atuais e remover a nota de “capturas pendentes”.
 - [ ] Imagens antigas da GUI Qt removidas de `local-client/docs/screenshots/` (mantidas por histórico).
 
@@ -82,4 +85,5 @@ O script usa CDP (`Page.captureScreenshot`) após navegar para cada rota. Em
 janela oculta, finalize as transições CSS com
 `document.getAnimations().forEach(a => a.finish())` antes do print. Se o app
 estiver empacotado, rode `./electron/sync-webui.sh` antes de abrir; o Electron
-também limpa o cache HTTP/service worker no boot.
+também limpa o cache HTTP/service worker no boot. O Tauri usa o mesmo
+`webui-dist` e o mesmo sidecar; valide o tema nele antes de trocar o padrão.

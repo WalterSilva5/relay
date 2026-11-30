@@ -1,0 +1,23 @@
+[package]
+name = "relay"
+version = "0.1.0"
+description = "Relay — shell Tauri v2 + sidecar Python"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+ureq = { version = "2", default-features = false }
+
+[features]
+# Tray opcional: exige libayatana-appindicator no ambiente.
+tray = ["tauri/tray-icon", "tauri/image-png"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

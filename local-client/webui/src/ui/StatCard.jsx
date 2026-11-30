@@ -41,14 +41,14 @@ export function StatCard({ label, value, icon, hint, tone = 'accent', delta, cla
   return (
     <div
       className={clsx(
-        'flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-xs',
+        'flex flex-col gap-3 rounded-lg border border-border bg-gradient-to-b from-surface-2 to-surface p-4 shadow-xs',
         className,
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-medium uppercase tracking-wide text-fg-muted">{label}</div>
-          <div className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-fg">
+          <div className="mt-1 font-mono text-2xl font-bold tabular-nums tracking-tight text-fg">
             {value}
           </div>
           {hint ? <div className="mt-1 text-xs text-fg-muted">{hint}</div> : null}

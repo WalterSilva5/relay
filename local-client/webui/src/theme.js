@@ -1,5 +1,5 @@
 export function getTheme() {
-  return localStorage.getItem('relay-theme') || 'light'
+  return localStorage.getItem('relay-theme') || 'dark'
 }
 
 export function applyTheme(theme) {

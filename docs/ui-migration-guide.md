@@ -142,28 +142,40 @@ o orquestrador fecha a onda.
   existe e reporte a lacuna.
 - Não remova funcionalidade para “ficar mais bonito”.
 
-## Paleta clara atual (26/11/2026)
+## Paleta desk (dark padrão)
 
-Os valores vivem em `src/styles/theme.css`; páginas continuam sem hex.
+O tema padrão agora é o **Polymarket Desk** (dark navy + verde). Os valores
+vivem em `src/styles/theme.css`; páginas continuam sem hex.
 
-| Papel | Token | Valor |
-|---|---|---|
-| Marca | `--color-accent` | `#1d4ed8` |
-| Marca hover | `--color-accent-hover` | `#1e40af` |
-| Marca suave | `--color-accent-soft` | `#dbeafe` |
-| Fundo | `--color-bg` | `#eef2f7` |
-| Superfície | `--color-surface` | `#ffffff` |
-| Sidebar | `--color-sidebar` | `#e8eef6` |
-| Coluna do board | `--color-column` | `#e4ebf3` |
-| Borda | `--color-border` | `#d3dce7` |
-| Borda forte | `--color-border-strong` | `#b7c3d2` |
-| Texto | `--color-fg` | `#0b1220` |
-| Texto muted | `--color-fg-muted` | `#475467` |
-| Texto subtle | `--color-fg-subtle` | `#5f6b7d` |
-| Sucesso | `--color-success` | `#047857` |
-| Atenção | `--color-warning` | `#b45309` |
-| Perigo | `--color-danger` | `#b91c1c` |
+| Papel | Token | Dark (padrão) | Light |
+|---|---|---|---|
+| Marca | `--color-accent` | `#22c55e` | `#15803d` |
+| Marca hover | `--color-accent-hover` | `#2fce6f` | `#166534` |
+| Marca suave | `--color-accent-soft` | `#0b2b1b` | `#dcfce7` |
+| Fundo | `--color-bg` | `#070b12` | `#f3f6f4` |
+| Superfície | `--color-surface` | `#0e1622` | `#ffffff` |
+| Superfície 2 | `--color-surface-2` | `#121c2b` | `#f7faf8` |
+| Sidebar | `--color-sidebar` | `#070b12` | `#edf3ef` |
+| Coluna | `--color-column` | `#0b131f` | `#e8f0eb` |
+| Borda | `--color-border` | `#223047` | `#d7e0db` |
+| Borda forte | `--color-border-strong` | `#2f4058` | `#bfccc5` |
+| Texto | `--color-fg` | `#e6edf7` | `#0b1220` |
+| Texto muted | `--color-fg-muted` | `#8ba0b8` | `#475467` |
+| Texto subtle | `--color-fg-subtle` | `#6f8399` | `#5f6b7d` |
+| Sucesso | `--color-success` | `#22c55e` | `#15803d` |
+| Atenção | `--color-warning` | `#f59e0b` | `#b45309` |
+| Perigo | `--color-danger` | `#ef4444` | `#dc2626` |
+| Info | `--color-info` | `#38bdf8` | `#0e7490` |
 
-O tema escuro é definido no bloco `:where([data-theme='dark'])` do mesmo arquivo.
+Regras do desk:
+
+- **Dark é o padrão** (`theme.js`); o claro continua no toggle.
+- Verde é ação/positivo; não use verde em tudo.
+- Números de KPI/tabela em `font-mono` + `tabular-nums`; rótulos em uppercase.
+- Cards/painéis usam borda 1px e gradiente sutil; sombra só em elevação.
+- Sidebar ativa é preenchida de verde com texto `accent-contrast`.
+- Título de página usa `.title-marker` (barra verde com glow).
+- Contraste mínimo AA; o texto subtle do dark fica em ~5,0:1.
+
 Ao mudar a paleta, rode `npm run build`, `./electron/sync-webui.sh`, recapture os
-prints e valide contraste (texto normal ≥ 4,5:1).
+prints e valide o tema também no shell Tauri (`desktop-tauri/relay-tauri.sh`).

@@ -44,7 +44,7 @@ export function PageHeader({ title, description, actions, breadcrumb, className 
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-fg">{title}</h1>
+          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-fg"><span className="title-marker shrink-0" aria-hidden="true" />{title}</h1>
           {description ? <p className="mt-1 text-base text-fg-muted">{description}</p> : null}
         </div>
 

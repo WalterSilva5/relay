@@ -2,7 +2,7 @@
 
 # Relay
 
-Aplicação desktop para gestão de projetos, diário de trabalho e estudos — shell **Electron** com a web UI **React** (`local-client/webui`) e um **sidecar Python** (FastAPI + SQLite + IA + transcrição) — com API REST embutida para integração com agentes de IA.
+Aplicação desktop para gestão de projetos, diário de trabalho e estudos — shell **Electron** (com **Tauri v2 em migração**) sobre a web UI **React** (`local-client/webui`) e um **sidecar Python** (FastAPI + SQLite + IA + transcrição) — com API REST embutida para integração com agentes de IA.
 
 > 🖼️ As capturas de tela são do app Electron (shell + web UI), em 1440×900 — ver [Capturas de tela](#capturas-de-tela).
 
@@ -32,7 +32,8 @@ Três caminhos, em ordem de prioridade:
 
 | Caminho | Status | Comando |
 |---|---|---|
-| **Electron** (shell + web UI) | principal | `cd electron && npm run dev` |
+| **Electron** (shell + web UI) | principal (até a paridade Tauri) | `cd electron && npm run dev` |
+| **Tauri v2** (migração) | opt-in / em validação | `cd desktop-tauri && npm run dev` |
 | **API + web no navegador** | principal para headless/servidor | `cd local-client && ./run-web.sh` |
 | **GUI PySide6** | legado em transição | `cd local-client && ./run.sh` (ou `python -m relay`) |
 
@@ -95,6 +96,8 @@ A GUI Qt está congelada após a paridade por view (E2) e sai depois de um relea
 - [E2 — Matriz de paridade GUI PySide → HTTP](docs/e2-parity-matrix.md)
 - [E3 — Empacotamento e release](docs/e3-packaging.md)
 - [electron/README.md](electron/README.md) — variáveis, atalhos, checklist do shell
+- [ADR-0002 — Tema Polymarket Desk + Tauri v2](docs/adr/0002-tauri-desk-ui.md)
+- [Migração para Tauri](docs/tauri-migration.md)
 - [UI — plano de reconstrução e design system](docs/ui-rebuild-plan.md)
 - [UI — guia de migração das páginas](docs/ui-migration-guide.md)
 - [docs/prints/](docs/prints/) — capturas de tela atuais (Electron)
@@ -327,13 +330,13 @@ A API roda em `http://127.0.0.1:9777/api` sem autenticação. Endpoints principa
 
 ## Capturas de tela
 
-Capturas reais do app Electron (shell + web UI), 1440×900, tema claro, workspace **Exemplo** (projeto fictício **Portal do Cliente**, 26 tarefas), em **26/11/2026** — design system v2, menu com Board primeiro, itens com borda e paleta azul corporativa de alto contraste:
+Capturas reais do app Electron (shell + web UI), 1440×900, **tema Polymarket Desk (dark navy + verde)**, workspace **Exemplo** (projeto fictício **Portal do Cliente**, 26 tarefas), em **30/11/2026** — menu com Board primeiro, números mono e painéis densos:
 
-![Dashboard](docs/prints/dashboard.png?v=20261126)
-![Board kanban](docs/prints/board.png?v=20261126)
-![Métricas](docs/prints/metricas.png?v=20261126)
-![Reviews de PR](docs/prints/reviews-pr.png?v=20261126)
-![Reuniões](docs/prints/reunioes.png?v=20261126)
+![Dashboard](docs/prints/dashboard.png?v=20261130)
+![Board kanban](docs/prints/board.png?v=20261130)
+![Métricas](docs/prints/metricas.png?v=20261130)
+![Reviews de PR](docs/prints/reviews-pr.png?v=20261130)
+![Reuniões](docs/prints/reunioes.png?v=20261130)
 
 As capturas antigas da GUI Qt (legado) continuam em `local-client/docs/screenshots/`
 
@@ -351,6 +354,7 @@ As capturas antigas da GUI Qt (legado) continuam em `local-client/docs/screensho
 ```
 relay/
 ├── electron/                  # Shell desktop (Electron): janela, tray, hotkey, update
+├── desktop-tauri/             # Shell Tauri v2 (migração paralela; Electron é o padrão)
 │   ├── main.js                # processo principal + ciclo de vida do sidecar
 │   ├── preload.js
 │   ├── assets/                # ícone
@@ -364,7 +368,7 @@ relay/
 │   │   ├── transcricoes/      # Gravação + Whisper
 │   │   ├── gui/               # GUI PySide6 (legado; congela após E2)
 │   │   └── skills/            # Catálogo de skills
-│   ├── webui/                 # Web UI React + Vite (UI oficial no Electron)
+│   ├── webui/                 # Web UI React + Vite (UI oficial no Electron/Tauri)
 │   ├── install.sh             # Instalação (venv + deps + webui)
 │   ├── run.sh                 # GUI Qt (legado)
 │   ├── run-web.sh             # API + web (headless)

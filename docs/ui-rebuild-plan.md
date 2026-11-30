@@ -235,3 +235,24 @@ Depois da entrega inicial, quatro ajustes fecharam a experiência do Electron:
 Prints oficiais recapturados com esse estado em `docs/prints/` (dashboard, board,
 métricas, reuniões e reviews de PR), usando o workspace de demonstração
 **Exemplo** (projeto **Portal do Cliente — DEMO**) para não expor dados do GAV.
+
+> A paleta azul deste item foi substituída pelo **tema Polymarket Desk** e pelo
+> shell Tauri na seção 9.
+
+---
+
+## 9. Desk theme + Tauri (30/11/2026)
+
+A pedido de produto, o design system v2 deu lugar ao **Polymarket Desk** e o
+shell ganhou uma frente Tauri:
+
+- **Tema:** dark navy (`#070b12`), superfícies `#0e1622`/`#121c2b`, verde
+  `#22c55e` como ação, números mono, rótulos uppercase, cards com gradiente e
+  borda 1px; light vira opção no toggle.
+- **Shell/cards:** sidebar 264px com item ativo verde preenchido, título com
+  marcador verde, cards/KPIs densos, tabelas com números mono à direita.
+- **Tauri v2:** `desktop-tauri/` sobe/reaproveita o mesmo `relay-server` na 9777
+  e abre a mesma UI. Release Linux de **6,4 MB**; janela “Relay” e
+  `/api/health` validados. Electron continua padrão até a paridade de
+  hotkey/tray/notificações/deep-link/auto-update (ver `docs/tauri-migration.md`).
+- **Prints:** recapturados no workspace **Exemplo** com o tema desk dark.

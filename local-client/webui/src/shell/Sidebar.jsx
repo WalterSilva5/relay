@@ -62,20 +62,17 @@ function NavItem({ to, label, icon, rail, badge, onClick }) {
       title={rail ? label : undefined}
       className={({ isActive }) =>
         [
-          'group relative flex h-9 items-center gap-2.5 rounded-md border px-2 text-base font-medium transition',
+          'group relative flex h-9 items-center gap-2.5 rounded-md border border-transparent px-2 text-base font-medium transition',
           rail ? 'justify-center px-0' : '',
           isActive
-            ? 'border-accent bg-accent-soft text-accent shadow-sm'
-            : 'border-border-strong bg-surface text-fg-muted shadow-xs hover:border-accent/50 hover:bg-surface-2 hover:text-fg',
+            ? 'border-accent bg-accent font-bold text-accent-contrast shadow-sm'
+            : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
         ].join(' ')
       }
     >
       {({ isActive }) => (
         <>
-          {isActive && !rail && (
-            <span className="absolute inset-y-1.5 -left-2 w-0.5 rounded-full bg-accent" aria-hidden />
-          )}
-          <span className={isActive ? 'text-accent' : 'text-fg-subtle group-hover:text-fg-muted'}>
+          <span className={isActive ? 'text-accent-contrast' : 'text-fg-subtle group-hover:text-fg-muted'}>
             <Icon name={icon} size={17} />
           </span>
           {!rail && <span className="flex-1 truncate">{t(label)}</span>}
@@ -160,7 +157,7 @@ export default function Sidebar({ rail, onToggleRail, onNavigate, children }) {
           <a
             href="relay://vault"
             title={t('Cofre KeePass no desktop')}
-            className={`group flex h-9 items-center gap-2.5 rounded-md border border-border-strong bg-surface px-2 text-base font-medium text-fg-muted shadow-xs transition hover:border-accent/50 hover:bg-surface-2 hover:text-fg ${rail ? 'justify-center px-0' : ''}`}
+            className={`group flex h-9 items-center gap-2.5 rounded-md border border-transparent px-2 text-base font-medium text-fg-muted transition hover:bg-surface-2 hover:text-fg ${rail ? 'justify-center px-0' : ''}`}
           >
             <span className="text-fg-subtle group-hover:text-fg-muted"><Icon name="lock" size={17} /></span>
             {!rail && (

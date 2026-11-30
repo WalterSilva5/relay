@@ -2,7 +2,7 @@
 
 # Relay
 
-Desktop application for project management, work journaling, and study tracking — an **Electron** shell around the **React** web UI (`local-client/webui`), with a **Python sidecar** (FastAPI + SQLite + AI + transcription) and an embedded REST API for integration with AI agents.
+Desktop application for project management, work journaling, and study tracking — an **Electron** shell (with **Tauri v2 migration in progress**) around the **React** web UI (`local-client/webui`), with a **Python sidecar** (FastAPI + SQLite + AI + transcription) and an embedded REST API for integration with AI agents.
 
 > 📷 Screenshots are from the Electron app (shell + web UI), captured on 26/11/2026 at 1440×900 — see [Screenshots](#screenshots). The old Qt GUI images remain in `local-client/docs/screenshots/` for historical reference.
 
@@ -32,7 +32,8 @@ Three paths, in order of priority:
 
 | Path | Status | Command |
 |---|---|---|
-| **Electron** (shell + web UI) | primary | `cd electron && npm run dev` |
+| **Electron** (shell + web UI) | primary (until Tauri parity) | `cd electron && npm run dev` |
+| **Tauri v2** (migration) | opt-in / under validation | `cd desktop-tauri && npm run dev` |
 | **API + web in the browser** | primary for headless/server | `cd local-client && ./run-web.sh` |
 | **PySide6 GUI** | legacy in transition | `cd local-client && ./run.sh` (or `python -m relay`) |
 
@@ -95,6 +96,8 @@ The Qt GUI is frozen after per-view parity (E2) and goes away after one release 
 - [E2 — PySide GUI → HTTP parity matrix](docs/e2-parity-matrix.md)
 - [E3 — Packaging and release](docs/e3-packaging.md)
 - [electron/README.md](electron/README.md) — variables, shortcuts, shell checklist
+- [ADR-0002 — Polymarket Desk theme + Tauri v2](docs/adr/0002-tauri-desk-ui.md)
+- [Tauri migration](docs/tauri-migration.md)
 - [UI — rebuild plan and design system](docs/ui-rebuild-plan.md)
 - [docs/prints/README.md](docs/prints/README.md) — current Electron screenshots
 
@@ -341,13 +344,13 @@ The API runs at `http://127.0.0.1:9777/api` without authentication. Main endpoin
 
 ## Screenshots
 
-Real Electron app screenshots (shell + web UI), 1440×900, light theme, **Exemplo** workspace (fictional **Portal do Cliente** project, 26 tasks), captured on **26/11/2026** — design system v2, Board first in the menu, bordered items, high-contrast corporate blue palette:
+Real Electron app screenshots (shell + web UI), 1440×900, **Polymarket Desk theme (dark navy + green)**, **Exemplo** workspace (fictional **Portal do Cliente** project, 26 tasks), captured on **30/11/2026** — Board first in the menu, mono numbers, dense panels:
 
-![Dashboard](docs/prints/dashboard.png?v=20261126)
-![Board kanban](docs/prints/board.png?v=20261126)
-![Métricas](docs/prints/metricas.png?v=20261126)
-![Reviews de PR](docs/prints/reviews-pr.png?v=20261126)
-![Reuniões](docs/prints/reunioes.png?v=20261126)
+![Dashboard](docs/prints/dashboard.png?v=20261130)
+![Board kanban](docs/prints/board.png?v=20261130)
+![Métricas](docs/prints/metricas.png?v=20261130)
+![Reviews de PR](docs/prints/reviews-pr.png?v=20261130)
+![Reuniões](docs/prints/reunioes.png?v=20261130)
 
 Legacy Qt GUI screenshots remain in `local-client/docs/screenshots/`
 

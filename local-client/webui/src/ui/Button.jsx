@@ -19,7 +19,7 @@ const button = cva(
         primary: 'border-transparent bg-accent text-accent-contrast shadow-xs hover:bg-accent-hover',
         secondary: 'border-border-strong bg-surface text-fg shadow-xs hover:bg-surface-2',
         ghost: 'border-transparent bg-transparent text-fg-muted hover:bg-surface-2 hover:text-fg',
-        danger: 'border-transparent bg-danger text-accent-contrast shadow-xs hover:bg-danger/90',
+        danger: 'border-danger/40 bg-danger/10 text-danger shadow-xs hover:bg-danger/20',
         link: 'border-transparent bg-transparent text-accent hover:underline hover:underline-offset-2',
       },
       size: {

@@ -31,7 +31,7 @@ export default function AppShell({ children }) {
   }, [])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-bg text-fg">
+    <div className="flex h-screen overflow-hidden text-fg">
       {/* desktop: sidebar fixa */}
       <div className="hidden md:flex">
         <Sidebar rail={rail} onToggleRail={() => setRail((v) => !v)} onNavigate={() => {}}>

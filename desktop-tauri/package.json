@@ -1,0 +1,17 @@
+{
+  "name": "relay-tauri",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Relay — shell Tauri v2 sobre a web UI React + sidecar Python",
+  "scripts": {
+    "dev": "tauri dev",
+    "dev:tray": "tauri dev --features tray",
+    "build": "tauri build",
+    "build:tray": "tauri build --features tray",
+    "build:no-bundle": "tauri build --no-bundle",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Relay",
+  "version": "0.1.0",
+  "identifier": "dev.relay.desktop",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb"],
+    "shortDescription": "Relay — tarefas, reuniões e memória local",
+    "longDescription": "Relay Desktop em Tauri v2: a web UI React e o sidecar Python (FastAPI + SQLite) na mesma origem local.",
+    "icon": ["icons/icon.png"],
+    "resources": {
+      "../../local-client/dist-sidecar": "sidecar"
+    }
+  }
+}

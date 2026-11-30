@@ -1,6 +1,6 @@
 # ADR-0001 — Unificação no Electron (shell web + sidecar Python)
 
-Data: 2026-11-24 · Status: aprovado para spike (E1)
+Data: 2026-11-24 · Status: **substituído no shell por [ADR-0002](0002-tauri-desk-ui.md)**; decisões de sidecar Python e banco continuam válidas
 
 ## Contexto
 

@@ -1,7 +1,7 @@
 import { cva } from 'class-variance-authority'
 import clsx from 'clsx'
 
-const badge = cva('inline-flex items-center whitespace-nowrap rounded-full font-medium leading-none', {
+const badge = cva('inline-flex items-center whitespace-nowrap rounded-full font-mono font-bold uppercase leading-none tracking-wide', {
   variants: {
     variant: {
       neutral: 'border border-border bg-surface-2 text-fg-muted',

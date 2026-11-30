@@ -8,7 +8,7 @@ const PADDINGS = {
 }
 
 const VARIANTS = {
-  default: 'border border-border bg-surface shadow-xs',
+  default: 'border border-border bg-gradient-to-b from-surface-2 to-surface shadow-xs',
   flat: 'border border-border bg-surface-2',
 }
 
