@@ -210,6 +210,9 @@ Criar labels com cores da paleta, aplicar em tarefas para categorizar e filtrar.
 ### Métricas
 Dashboard com total de tarefas, concluídas (7 e 30 dias), lead time médio, cycle time, throughput semanal com gráfico de barras, e breakdown por tipo, prioridade e projeto.
 
+### Calendário
+Grade mensal de dias úteis por workspace: meta mensal de horas, feriados cadastrados e ritmo diário necessário. Clique num dia para ver os lançamentos e registrar/editar/excluir horas (soma com o cronômetro da Biblioteca). API `/api/calendar`, `/api/calendar/settings`, `/api/calendar/holidays`, `/api/timelogs`; tela `/calendario`.
+
 ### Estudos
 Planos de estudo com roadmap visual, categorias (Linguagem, Framework, Certificação, Conceito, Curso, Livro), tópicos ponderados, sessões com tracking de horas e nível de confiança (1-5).
 

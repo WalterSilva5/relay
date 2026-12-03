@@ -862,6 +862,7 @@ CATALOG = {
   "WIP total": "Total WIP",
   "em aberto": "open",
   "Paradas 14d+": "Stale 14d+",
+  "Paradas 3d+": "Stale 3d+",
   "Concluídas": "Done",
   "outros": "others",
   "Sem dados": "No data",

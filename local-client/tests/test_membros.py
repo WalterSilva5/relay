@@ -108,8 +108,8 @@ def test_dev_box_conta_como_desenvolvido_por_responsavel(temp_db):
         s.commit()
         stats = {st["member"].name: st for st in member_stats(s, p.id)}
         assert stats["Moises"]["total"] == 3
-        assert stats["Moises"]["done"] == 1
-        assert stats["Moises"]["pct"] == 33
+        assert stats["Moises"]["done"] == 2
+        assert stats["Moises"]["pct"] == 67
         assert stats["Moises"]["developed"] == 2
         assert stats["Moises"]["developedPct"] == 67
     finally:

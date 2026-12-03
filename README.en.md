@@ -207,6 +207,9 @@ Create labels with colors from the palette and apply them to tasks to categorize
 ### Metrics
 Dashboard with total tasks, completed (7 and 30 days), average lead time, cycle time, weekly throughput with a bar chart, and a breakdown by type, priority, and project.
 
+### Calendar
+Monthly business-day grid per workspace: monthly hour target, registered holidays, and required daily pace. Click a day to view entries and log/edit/delete hours (adds up with the Library stopwatch). API `/api/calendar`, `/api/calendar/settings`, `/api/calendar/holidays`, `/api/timelogs`; screen `/calendario`.
+
 ### Studies
 Study plans with a visual roadmap, categories (Language, Framework, Certification, Concept, Course, Book), weighted topics, and sessions with hour tracking and a confidence level (1-5).
 

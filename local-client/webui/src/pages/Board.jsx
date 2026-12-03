@@ -359,6 +359,7 @@ export default function Board() {
       setNewTitles({ ...newTitles, [columnId]: '' })
       load()
       loadSprints()
+      loadMetrics(excludedStages)
     } catch (e) {
       setError(apiError(e))
     }
@@ -372,6 +373,7 @@ export default function Board() {
       await moveTask(task.code, next.id)
       load()
       loadSprints()
+      loadMetrics(excludedStages)
     } catch (e) {
       setError(apiError(e))
     }
@@ -383,6 +385,7 @@ export default function Board() {
       load()
       loadArchived()
       loadSprints()
+      loadMetrics(excludedStages)
     } catch (e) {
       setError(apiError(e))
     }
@@ -394,6 +397,7 @@ export default function Board() {
       load()
       loadArchived()
       loadSprints()
+      loadMetrics(excludedStages)
     } catch (e) {
       setError(apiError(e))
     }
@@ -404,6 +408,7 @@ export default function Board() {
       await updateTask(task.code, { sprintId: value === '' ? null : Number(value) })
       load()
       loadSprints()
+      loadMetrics(excludedStages)
     } catch (e) {
       setError(apiError(e))
     }
@@ -416,6 +421,7 @@ export default function Board() {
       await updateTask(task.code, { assignee: val })
       load()
       loadMembers()
+      loadMetrics(excludedStages)
     } catch (e) { setError(apiError(e)) }
   }
 
@@ -426,7 +432,7 @@ export default function Board() {
   }
 
   const handleDeleteMember = async (id) => {
-    try { await deleteMember(id); loadMembers(); load() } catch (e) { setError(String(e.message || e)) }
+    try { await deleteMember(id); loadMembers(); load(); loadMetrics(excludedStages) } catch (e) { setError(String(e.message || e)) }
   }
 
   const handleCreateLink = async () => {
@@ -471,8 +477,8 @@ export default function Board() {
   // SEMPRE no escopo do projeto inteiro (boardFull, sem filtro de sprint):
   // o kanban filtra por sprint, mas a métrica é do projeto — igual à API/PDF.
   const mCols = boardFull ? [...boardFull.columns].sort((a, b) => a.order - b.order) : cols
-  // Entregue = conclusão formal + estágios de teste/aceite (mesma regra do backend).
-  const DELIVERED_STAGES = new Set(['intest', 'emteste', 'intestes', 'emtestes',
+  // Entregue = conclusão formal + Dev Box + estágios de teste/aceite (mesma regra do backend).
+  const DELIVERED_STAGES = new Set(['devbox', 'intest', 'emteste', 'intestes', 'emtestes',
     'verified', 'verificado', 'verificada', 'accepted', 'aceito', 'aceita'])
   const doneColIds = new Set(mCols.flatMap((c) => {
     const slug = String(c.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
@@ -494,8 +500,13 @@ export default function Board() {
   const today0 = new Date(); today0.setHours(0,0,0,0)
   // alertas de prazo/fluxo contam TODAS as tarefas (a local é lembrete de entrega)
   const vencidos = mTasksAll.filter((tk) => tk.dueDate && new Date(tk.dueDate) < today0 && !devColIds.has(tk.columnId))
-  const limiteParado = Date.now() - 14 * 24 * 60 * 60 * 1000
-  const parados = mTasksAll.filter((tk) => !doneColIds.has(tk.columnId) && tk.updatedAt && new Date(tk.updatedAt).getTime() < limiteParado)
+  // Parada = em andamento (fora do backlog e do Done) sem atualização há 3+ dias.
+  // Mesma regra do coach e do contexto de reunião: backlog envelhecido não é
+  // trabalho travado, e 14 dias escondia o travamento real.
+  const LIMITE_PARADO_DIAS = 3
+  const fluxoIds = new Set(mCols.filter((c) => c.order > 0 && !doneColIds.has(c.id)).map((c) => c.id))
+  const limiteParado = Date.now() - LIMITE_PARADO_DIAS * 24 * 60 * 60 * 1000
+  const parados = mTasksAll.filter((tk) => fluxoIds.has(tk.columnId) && tk.updatedAt && new Date(tk.updatedAt).getTime() < limiteParado)
   const alertasLocais = new Set([...vencidos, ...parados].filter((tk) => tk.isLocal).map((tk) => tk.id)).size
   const goalsAtrasados = goals.filter((g) => {
     if (!g.dueDate) return false
@@ -1326,7 +1337,7 @@ export default function Board() {
                 <div className="space-y-1 text-sm">
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('WIP total')}</span><span className="font-bold">{tasksMetric.filter((tk)=>!doneColIds.has(tk.columnId)).length} {t('em aberto')}</span></div>
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Vencidas')}</span><span className={`font-bold ${vencidos.length?'text-danger':''}`}>{vencidos.length}</span></div>
-                  <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Paradas 14d+')}</span><span className={`font-bold ${parados.length?'text-warning':''}`}>{parados.length}</span></div>
+                  <div className="flex justify-between gap-2"><span className="text-fg-muted" title={t('Em andamento há 3+ dias sem atualização (fora do backlog)')}>{t('Paradas 3d+')}</span><span className={`font-bold ${parados.length?'text-warning':''}`}>{parados.length}</span></div>
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Sem responsável')}</span><span className="font-bold">{unassignedTot} ({unassignedPct}%)</span></div>
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Desenvolvimento concluído')}</span><span className="font-bold text-accent">{developedTasks}/{tasksMetric.length} ({devPct}%)</span></div>
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Entregue')}</span><span className="font-bold text-accent">{doneTasks}/{tasksMetric.length} ({pct}%)</span></div>
@@ -1464,6 +1475,11 @@ export default function Board() {
                     <div>
                       <SectionTitle className="mb-2">
                         {tf('{stage} ou depois · {n} cards', { stage: sel.name, n: sel.reached })}
+                        {sel.reachedArchived > 0 && (
+                          <span className="font-normal normal-case tracking-normal text-fg-muted">
+                            {' '}{tf('({n} arquivadas)', { n: sel.reachedArchived })}
+                          </span>
+                        )}
                       </SectionTitle>
                       {grupos.length === 0 ? (
                         <p className="text-xs text-fg-muted">{t('Nenhum card neste estágio ou depois.')}</p>
@@ -1473,7 +1489,7 @@ export default function Board() {
                             <div key={g.group}>
                               <div className="flex justify-between gap-2 text-xs">
                                 <span>{g.label === 'sem-modulo' ? t('Sem módulo') : g.label}</span>
-                                <span className="text-fg-muted">{g.total} · <b className="text-fg">{g.pct}%</b></span>
+                                <span className="text-fg-muted">{g.total} · <b className="text-fg">{g.pct === 0 && g.total > 0 ? '<1' : g.pct}%</b></span>
                               </div>
                               <Progress value={g.pct} size="sm" tone={g.group === 'sem-modulo' ? 'warning' : 'accent'} className="mt-0.5" label={g.label} />
                             </div>
@@ -1610,6 +1626,7 @@ export default function Board() {
             onChanged={() => {
               load()
               loadSprints()
+              loadMetrics(excludedStages)
             }}
           />
         )}
@@ -1669,6 +1686,7 @@ export default function Board() {
           onChanged={() => {
             load()
             loadSprints()
+            loadMetrics(excludedStages)
           }}
         />
       )}

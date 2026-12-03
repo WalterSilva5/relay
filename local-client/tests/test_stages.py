@@ -154,6 +154,28 @@ def test_slug_do_estagio():
 
 
 # --------------------------------------------------------------------------
+# arquivadas: separadas no reached, sem quebrar a soma
+# --------------------------------------------------------------------------
+
+def test_reached_separa_ativas_de_arquivadas():
+    """ reached = reachedActive + reachedArchived; grupos continuam somando 100%."""
+    a = _Task(1, DONE, ["config"])
+    a.archived_at = "2026-01-01"
+    b = _Task(2, DONE, ["config"])
+    c = _Task(3, DEV_BOX, ["cashier"])
+    d = compute_stages([a, b, c], COLS)
+    por_estagio = {x["stage"]: x for x in d["stages"]}
+    assert por_estagio["dev-box"]["reached"] == 3
+    assert por_estagio["dev-box"]["reachedActive"] == 2
+    assert por_estagio["dev-box"]["reachedArchived"] == 1
+    assert por_estagio["done"]["reached"] == 2
+    assert por_estagio["done"]["reachedActive"] == 1
+    assert por_estagio["done"]["reachedArchived"] == 1
+    assert por_estagio["to-do"]["reachedActive"] == 2
+    assert por_estagio["to-do"]["reachedArchived"] == 1
+
+
+# --------------------------------------------------------------------------
 # API
 # --------------------------------------------------------------------------
 

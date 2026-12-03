@@ -11,7 +11,7 @@ const WARN = process.argv.includes('--warn')
 // Páginas já migradas (zero ocorrência exigida). As demais seguem em migração.
 // Todas as páginas foram migradas; qualquer uma que volte a usar valor solto
 // quebra o `npm run ui:audit`.
-const PADRAO = 'ApiTester,Assistente,Base,Biblioteca,Board,Configuracoes,Dashboard,Design,Estudos,Ferramentas,Goals,Guia,Ingles,Labels,Memoria,Metricas,MeuDia,Projects,PrReviews,Reunioes,Reviews,Skills,SprintPlanning,TechLinks,Time,Todos,Traducao'
+const PADRAO = 'ApiTester,Assistente,Base,Biblioteca,Board,Calendario,Configuracoes,Dashboard,Design,Estudos,Ferramentas,Goals,Guia,Ingles,Labels,Memoria,Metricas,MeuDia,Projects,PrReviews,Reunioes,Reviews,Skills,SprintPlanning,TechLinks,Time,Todos,Traducao'
 const MIGRATED = new Set(
   (process.env.UI_MIGRATED || PADRAO)
     .split(',').map((s) => s.trim()).filter(Boolean),

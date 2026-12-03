@@ -110,8 +110,12 @@ def collect_metrics(session, project, exclude_ids: set[int] | None = None) -> di
     # vencida = prazo no passado e dev ainda não concluído (mesma regra da tela)
     vencidas = [t for t in todas if t.due_date and t.due_date.date() < hoje and t.column_id not in dev_ids_top]
     limite = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    limite = limite.fromordinal(limite.toordinal() - 14)
-    paradas = [t for t in todas if t.column_id not in done_ids and t.updated_at and t.updated_at < limite]
+    limite = limite.fromordinal(limite.toordinal() - 3)
+    # parada = em andamento (fora do backlog e do entregue) sem atualização há 3+ dias
+    # (mesma regra do coach/contexto de reunião e da tela; "entregue" inclui
+    # teste/aceite, então esses estágios não contam como parada aqui)
+    ordem_col = {c.id: (c.order or 0) for c in cols}
+    paradas = [t for t in todas if t.column_id not in entregues_ids and ordem_col.get(t.column_id, 0) > 0 and t.updated_at and t.updated_at < limite]
     alertas_local = len({t.id for t in vencidas + paradas if getattr(t, "is_local", False)})
 
     wip = []
@@ -430,7 +434,7 @@ def _kpi_row(m: dict, st: dict) -> Table:
         celula(f"{m['done']}/{m['total']}", "FINALIZADOS"),
         celula(m["abertas"], "EM ABERTO"),
         celula(m["vencidas"], "VENCIDAS"),
-        celula(m["paradas"], "PARADAS 14d+"),
+        celula(m["paradas"], "PARADAS 3d+"),
     ]]
     t = Table(dados, colWidths=[168 * mm / 7] * 7)
     t.setStyle(TableStyle([
@@ -613,7 +617,7 @@ def build_metrics_pdf(session, project, exclude_ids: set[int] | None = None) -> 
     if m["vencidas"]:
         alertas.append(f"<b>{m['vencidas']} tarefa(s) vencida(s)</b> sem concluir")
     if m["paradas"]:
-        alertas.append(f"<b>{m['paradas']} tarefa(s) parada(s)</b> há mais de 14 dias")
+        alertas.append(f"<b>{m['paradas']} tarefa(s) parada(s)</b> há mais de 3 dias (em andamento, fora do backlog)")
     if m.get("alertasLocal"):
         alertas.append(
             f"{m['alertasLocal']} alerta(s) vêm de <b>tarefa(s) local(is)</b> "

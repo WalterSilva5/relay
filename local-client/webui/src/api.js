@@ -173,6 +173,12 @@ export const gitStatus = (path, prs = true) =>
 export const getTimeLogs = (limit = 50) => api.get('/timelogs', { params: { limit } }).then((r) => r.data)
 export const logTime = (body) => api.post('/timelogs', body).then((r) => r.data)
 export const deleteTimeLog = (id) => api.delete(`/timelogs/${id}`).then((r) => r.data)
+export const patchTimeLog = (id, body) => api.patch(`/timelogs/${id}`, body).then((r) => r.data)
+export const getCalendar = (month) => api.get('/calendar', { params: { month } }).then((r) => r.data)
+export const saveCalendarSettings = (body) => api.put('/calendar/settings', body).then((r) => r.data)
+export const addHoliday = (body) => api.post('/calendar/holidays', body).then((r) => r.data)
+export const deleteHoliday = (id) => api.delete(`/calendar/holidays/${id}`).then((r) => r.data)
+export const listHolidays = () => api.get('/calendar/holidays').then((r) => r.data)
 
 // Testador de API (mini-Postman)
 export const getApiRequests = (params = {}) => api.get('/http-requests', { params }).then((r) => r.data)

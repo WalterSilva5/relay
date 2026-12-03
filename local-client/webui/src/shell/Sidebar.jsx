@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
+import DayTimer from './DayTimer.jsx'
 import { getPendingTodos } from '../api'
 import { t } from '../i18n'
 
@@ -16,12 +17,12 @@ const GROUPS = [
       ['/goals', 'Goals', 'target'],
       ['/time', 'Time', 'users'],
       ['/metricas', 'Métricas', 'activity'],
+      ['/calendario', 'Calendário', 'calendar'],
     ],
   },
   {
     label: 'Registro',
     items: [
-      ['/reunioes', 'Reuniões', 'mic'],
       ['/reviews', 'Reviews', 'clipboard'],
       ['/reviews-pr', 'Reviews de PR', 'search'],
       ['/assistente', 'Assistente', 'sparkles'],
@@ -126,6 +127,25 @@ export default function Sidebar({ rail, onToggleRail, onNavigate, children }) {
       {!rail && children}
 
       <nav className="mt-3 flex-1 space-y-1 overflow-y-auto px-2 pb-3">
+        {/* Reuniões é a função mais importante do app: item fixo no topo,
+            fora dos grupos, sempre visível. */}
+        <NavLink
+          to="/reunioes"
+          onClick={onNavigate}
+          title={rail ? t('Reuniões') : t('Reuniões — gravar, transcrever e analisar')}
+          className={({ isActive }) =>
+            [
+              'group flex h-10 items-center gap-2.5 rounded-md bg-danger px-2.5 text-base font-bold text-danger-contrast shadow-[0_0_24px_rgba(239,68,68,0.5)] transition hover:brightness-110',
+              rail ? 'justify-center px-0' : '',
+              isActive ? 'ring-2 ring-white/70' : '',
+            ].join(' ')
+          }
+        >
+          <span aria-hidden="true">
+            <Icon name="mic" size={18} strokeWidth={2} />
+          </span>
+          {!rail && <span className="flex-1 truncate">{t('Reuniões')}</span>}
+        </NavLink>
         {GROUPS.map((g) => (
           <div key={g.label} className="pt-2 first:pt-0">
             {!rail && (
@@ -169,6 +189,11 @@ export default function Sidebar({ rail, onToggleRail, onNavigate, children }) {
           </a>
         </div>
       </nav>
+
+      {/* Relógio diário: persiste entre páginas, acompanha a meta do Calendário. */}
+      <div className={rail ? 'px-2 pb-3' : 'px-2 pb-3'}>
+        <DayTimer rail={rail} />
+      </div>
     </aside>
   )
 }

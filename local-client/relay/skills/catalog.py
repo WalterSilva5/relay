@@ -232,7 +232,7 @@ curl -s -X POST http://127.0.0.1:9777/api/tasks -H 'Content-Type: application/js
 - `PATCH /api/tasks/{code}` com `{"isLocal": true|false}` converte
 - **Nao entra no progresso** (% concluido, WIP, por coluna/responsavel/epico/
   modulo/estagio, goals); as respostas trazem `local: N`
-- **Gera alerta de prazo**: vencidas, paradas 14d+ e "vence em 7 dias"
+- **Gera alerta de prazo**: vencidas, paradas 3d+ (em andamento, fora do backlog e da entrega) e "vence em 7 dias"
 
 ## Reunioes (gravacoes do desktop)
 
@@ -269,6 +269,25 @@ curl -s -o copia.db "http://127.0.0.1:9777/api/backup/relay-gav-20261108-180558.
 - a copia usa a API de backup do SQLite (instantaneo consistente, mesmo com o
   banco em uso) — o front so chama `POST /api/backup`
 - `GET /api/backup/{arquivo}` valida o nome e so serve arquivo da pasta
+## Calendario de dias uteis (por workspace: cada workspace tem seu banco)
+
+```bash
+# grade do mes: dias uteis (seg-sex menos feriados), horas por dia, meta e ritmo
+curl -s "http://127.0.0.1:9777/api/calendar?month=2026-12" | jq '{month, businessDaysTotal, businessDaysRemaining, targetSeconds, workedSeconds, requiredPerDaySeconds}'
+# meta mensal do workspace (horas)
+curl -s -X PUT http://127.0.0.1:9777/api/calendar/settings \\
+  -H 'Content-Type: application/json' -d '{"monthlyTargetHours": 160}'
+# feriados do workspace
+curl -s http://127.0.0.1:9777/api/calendar/holidays
+curl -s -X POST http://127.0.0.1:9777/api/calendar/holidays \\
+  -H 'Content-Type: application/json' -d '{"date":"2026-12-25","name":"Natal"}'
+# lancar horas num dia especifico (date em AAAA-MM-DD)
+curl -s -X POST http://127.0.0.1:9777/api/timelogs \\
+  -H 'Content-Type: application/json' -d '{"seconds": 7200, "note": "foco", "date": "2026-12-02"}'
+```
+
+- dia util = segunda a sexta menos os feriados cadastrados
+- `requiredPerDaySeconds` = quanto falta por dia util restante para bater a meta
 """,
     },
     {

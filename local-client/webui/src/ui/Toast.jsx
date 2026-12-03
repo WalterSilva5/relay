@@ -64,7 +64,15 @@ export function ToastProvider({ children, duration = DEFAULT_DURATION, swipeDire
     [duration],
   )
 
-  const value = useMemo(() => ({ toast, dismiss }), [toast, dismiss])
+  const value = useMemo(() => {
+    // O hook retorna a própria função (chamável) com .toast/.dismiss
+    // anexados, então `const toast = useToast(); toast({...})` e
+    // `const { toast } = useToast()` funcionam do mesmo jeito.
+    const fn = (input) => toast(input)
+    fn.toast = fn
+    fn.dismiss = dismiss
+    return fn
+  }, [toast, dismiss])
 
   return (
     <ToastContext.Provider value={value}>
@@ -124,5 +132,6 @@ export function useToast() {
     throw new Error('useToast deve ser usado dentro de um <ToastProvider>')
   }
 
-  return context
+  // context já é a função de toast (com .toast/.dismiss anexados)
+  return typeof context === 'function' ? context : context.toast
 }

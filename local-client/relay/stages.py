@@ -134,6 +134,7 @@ def compute_stages(tasks, columns, history_rows=None) -> dict:
         grupo_do_card[t.id] = primary_group([lb.name for lb in t.labels])
 
     linhas = []
+    arquivadas = {t.id for t in tasks if getattr(t, "archived_at", None)}
     for c in ordenadas:
         chave = slug(c.name)
         ids = chegou[chave]
@@ -144,6 +145,8 @@ def compute_stages(tasks, columns, history_rows=None) -> dict:
             "order": c.order,
             "isDone": bool(c.is_done),
             "reached": len(ids),
+            "reachedActive": len(ids - arquivadas),
+            "reachedArchived": len(ids & arquivadas),
             "atOrAfter": len(ids),
             "current": len(atual[chave]),
         })

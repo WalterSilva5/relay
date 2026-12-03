@@ -38,6 +38,7 @@
   --color-warning-soft: #fef3c7;
   --color-danger: #dc2626;
   --color-danger-soft: #fee2e2;
+  --color-danger-contrast: #ffffff;
   --color-info: #0e7490;
   --color-info-soft: #cffafe;
   --color-violet: #7c3aed;
@@ -111,6 +112,7 @@
   --color-warning-soft: #2a2010;
   --color-danger: #ef4444;
   --color-danger-soft: #2a1215;
+  --color-danger-contrast: #2a1215;
   --color-info: #38bdf8;
   --color-info-soft: #0b2335;
   --color-violet: #a78bfa;

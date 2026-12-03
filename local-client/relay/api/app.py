@@ -5521,6 +5521,7 @@ class TimeLogBody(BaseModel):
     seconds: int
     taskCode: Optional[str] = None
     note: str = ""
+    date: Optional[str] = None  # AAAA-MM-DD: atribui o registro a esse dia
 
 
 @app.get("/api/timelogs")
@@ -5561,6 +5562,13 @@ def create_timelog(body: TimeLogBody, s: Session = Depends(db)):
             pass  # mantém o código digitado mesmo sem casar com tarefa
     row = TimeLog(task_id=task_id, task_code=task_code, seconds=body.seconds,
                   note=body.note or "", started_at=_dt.now())
+    if body.date:
+        try:
+            dia = _dt.strptime(body.date.strip(), "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Data inválida (use AAAA-MM-DD)")
+        row.started_at = dia.replace(hour=12)
+        row.created_at = dia.replace(hour=12)
     s.add(row)
     s.commit()
     s.refresh(row)
@@ -5575,6 +5583,193 @@ def delete_timelog(log_id: int, s: Session = Depends(db)):
     s.delete(row)
     s.commit()
     return {"ok": True}
+
+
+class TimeLogPatch(BaseModel):
+    seconds: Optional[int] = None
+    note: Optional[str] = None
+    date: Optional[str] = None  # AAAA-MM-DD ou "" para não alterar
+
+
+@app.patch("/api/timelogs/{log_id}")
+def update_timelog(log_id: int, body: TimeLogPatch, s: Session = Depends(db)):
+    from datetime import datetime as _dt
+    row = s.get(TimeLog, log_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Registro não encontrado")
+    if body.seconds is not None:
+        if body.seconds <= 0:
+            raise HTTPException(status_code=400, detail="Duração inválida")
+        row.seconds = body.seconds
+    if body.note is not None:
+        row.note = body.note
+    if body.date:
+        try:
+            dia = _dt.strptime(body.date.strip(), "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Data inválida (use AAAA-MM-DD)")
+        row.started_at = dia.replace(hour=12)
+        row.created_at = dia.replace(hour=12)
+    s.commit()
+    s.refresh(row)
+    return _timelog_dict(row)
+
+
+# ---------------------------------------------------------------------------
+# Calendário de dias úteis (por workspace: cada workspace tem seu banco)
+# ---------------------------------------------------------------------------
+
+
+class CalendarSettingsBody(BaseModel):
+    monthlyTargetHours: float
+
+
+class CalendarHolidayBody(BaseModel):
+    date: str  # AAAA-MM-DD
+    name: str = ""
+
+
+def _parse_ym(value: str | None) -> tuple[int, int]:
+    from datetime import datetime as _dt
+    raw = (value or "").strip() or _dt.now().strftime("%Y-%m")
+    try:
+        ano_s, mes_s = raw.split("-")
+        ano, mes = int(ano_s), int(mes_s)
+        if not (1 <= mes <= 12 and 1970 <= ano <= 2100):
+            raise ValueError
+        return ano, mes
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Mês inválido (use AAAA-MM)")
+
+
+def _calendar_holidays(s: Session) -> dict[str, str]:
+    from relay.db.models import CalendarHoliday
+    return {h.date: h.name or "" for h in s.query(CalendarHoliday).all()}
+
+
+@app.get("/api/calendar/settings")
+def get_calendar_settings(s: Session = Depends(db)):
+    from relay.db.models import CalendarSettings
+    row = s.get(CalendarSettings, 1)
+    return {"monthlyTargetSeconds": row.monthly_target_seconds if row else 0}
+
+
+@app.put("/api/calendar/settings")
+def put_calendar_settings(body: CalendarSettingsBody, s: Session = Depends(db)):
+    from relay.db.models import CalendarSettings
+    if body.monthlyTargetHours < 0 or body.monthlyTargetHours > 744:
+        raise HTTPException(status_code=400, detail="Meta inválida (0 a 744 horas)")
+    row = s.get(CalendarSettings, 1)
+    if row is None:
+        row = CalendarSettings(id=1, monthly_target_seconds=0)
+        s.add(row)
+    row.monthly_target_seconds = int(round(body.monthlyTargetHours * 3600))
+    s.commit()
+    s.refresh(row)
+    return {"monthlyTargetSeconds": row.monthly_target_seconds}
+
+
+@app.get("/api/calendar/holidays")
+def list_calendar_holidays(s: Session = Depends(db)):
+    from relay.db.models import CalendarHoliday
+    rows = s.query(CalendarHoliday).order_by(CalendarHoliday.date).all()
+    return [{"id": h.id, "date": h.date, "name": h.name or ""} for h in rows]
+
+
+@app.post("/api/calendar/holidays", status_code=201)
+def create_calendar_holiday(body: CalendarHolidayBody, s: Session = Depends(db)):
+    from datetime import datetime as _dt
+    from relay.db.models import CalendarHoliday
+    try:
+        dia = _dt.strptime(body.date.strip(), "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Data inválida (use AAAA-MM-DD)")
+    if s.query(CalendarHoliday).filter(CalendarHoliday.date == dia.isoformat()).first():
+        raise HTTPException(status_code=400, detail="Data já cadastrada")
+    row = CalendarHoliday(date=dia.isoformat(), name=(body.name or "").strip())
+    s.add(row)
+    s.commit()
+    s.refresh(row)
+    return {"id": row.id, "date": row.date, "name": row.name or ""}
+
+
+@app.delete("/api/calendar/holidays/{holiday_id}")
+def delete_calendar_holiday(holiday_id: int, s: Session = Depends(db)):
+    from relay.db.models import CalendarHoliday
+    row = s.get(CalendarHoliday, holiday_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Feriado não encontrado")
+    s.delete(row)
+    s.commit()
+    return {"ok": True}
+
+
+@app.get("/api/calendar")
+def get_calendar(month: str | None = None, s: Session = Depends(db)):
+    """Grade mensal do calendário: dias úteis, feriados e horas por dia.
+
+    `month` em AAAA-MM (padrão: mês atual). Tudo é do workspace ativo, pois
+    cada workspace tem seu próprio banco.
+    """
+    from datetime import date as _date, datetime as _dt
+    from relay.db.models import CalendarSettings
+    from relay.work_calendar import business_days, month_days, split_business_days
+
+    ano, mes = _parse_ym(month)
+    feriados = _calendar_holidays(s)
+    uteis = business_days(ano, mes, set(feriados))
+    uteis_set = set(uteis)
+
+    primeiro = _date(ano, mes, 1)
+    if mes == 12:
+        proximo = _date(ano + 1, 1, 1)
+    else:
+        proximo = _date(ano, mes + 1, 1)
+    logs = (s.query(TimeLog)
+            .filter(TimeLog.created_at >= _dt(primeiro.year, primeiro.month, primeiro.day),
+                    TimeLog.created_at < _dt(proximo.year, proximo.month, proximo.day))
+            .order_by(TimeLog.created_at).all())
+    por_dia: dict[str, list] = {}
+    for t in logs:
+        dia = t.created_at.date().isoformat() if t.created_at else None
+        if dia:
+            por_dia.setdefault(dia, []).append(_timelog_dict(t))
+
+    hoje_iso = _date.today().isoformat()
+    dias = []
+    for d in month_days(ano, mes):
+        iso = d.isoformat()
+        eh_fds = d.weekday() >= 5
+        nome_feriado = feriados.get(iso, "")
+        dias.append({
+            "date": iso,
+            "weekday": d.weekday(),
+            "isWeekend": eh_fds,
+            "isHoliday": bool(nome_feriado),
+            "holidayName": nome_feriado,
+            "isToday": iso == hoje_iso,
+            "isBusinessDay": iso in uteis_set,
+            "seconds": sum(x["seconds"] for x in por_dia.get(iso, [])),
+            "logs": por_dia.get(iso, []),
+        })
+
+    cfg = s.get(CalendarSettings, 1)
+    meta = cfg.monthly_target_seconds if cfg else 0
+    trabalhado = sum(x["seconds"] for v in por_dia.values() for x in v)
+    decorridos, restantes = split_business_days(uteis, hoje_iso)
+    return {
+        "month": f"{ano:04d}-{mes:02d}",
+        "targetSeconds": meta,
+        "workedSeconds": trabalhado,
+        "balanceSeconds": trabalhado - meta,
+        "businessDaysTotal": len(uteis),
+        "businessDaysElapsed": len(decorridos),
+        "businessDaysRemaining": len(restantes),
+        "plannedPerDaySeconds": (meta / len(uteis)) if (meta and uteis) else None,
+        "requiredPerDaySeconds": (max(0, meta - trabalhado) / len(restantes)) if (meta and restantes) else 0,
+        "holidays": [{"date": k, "name": v} for k, v in sorted(feriados.items()) if k.startswith(f"{ano:04d}-{mes:02d}")],
+        "days": dias,
+    }
 
 
 # ---------------------------------------------------------------------------

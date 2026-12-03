@@ -1349,6 +1349,23 @@ class TimeLog(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class CalendarSettings(Base):
+    """Meta mensal de horas do workspace (calendário de dias úteis)."""
+    __tablename__ = "calendar_settings"
+
+    id = Column(Integer, primary_key=True)  # sempre 1 (linha única)
+    monthly_target_seconds = Column(Integer, default=0, nullable=False)
+
+
+class CalendarHoliday(Base):
+    """Feriados/folgas do workspace (descontados dos dias úteis)."""
+    __tablename__ = "calendar_holidays"
+
+    id = Column(Integer, primary_key=True)
+    date = Column(String(10), nullable=False, unique=True)  # AAAA-MM-DD
+    name = Column(String(255), default="")
+
+
 class ApiRequest(Base):
     """Request HTTP salvo (mini-Postman) por workspace/projeto."""
     __tablename__ = "api_requests"

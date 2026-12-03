@@ -227,3 +227,34 @@ def test_pdf_inclui_sem_responsavel_quando_existe(client):
         assert sem["total"] == 1
     finally:
         s.close()
+
+
+def test_parada_e_so_em_andamento_ha_3_dias(client):
+    """Backlog envelhecido não é "trabalho travado": só conta em andamento
+    (fora do backlog e do Done) sem atualização há 3+ dias."""
+    from datetime import datetime, timedelta
+
+    from relay.db.models import get_session, Project, Task
+    from relay.metrics_pdf import collect_metrics
+
+    pid = client.post("/api/projects", json={"name": "Stuck", "key": "STK"}).json()["id"]
+    cols = {c["name"]: c["id"] for c in client.get(f"/api/projects/{pid}/columns").json()}
+    velho = datetime.utcnow() - timedelta(days=10)
+    ids = {}
+    for nome, col in [("backlog velho", "A fazer"), ("dev velho", "Fazendo"), ("dev novo", "Fazendo"), ("done velho", "Feito")]:
+        r = client.post("/api/tasks", json={"projectId": pid, "columnId": cols[col], "title": nome})
+        assert r.status_code == 200
+        ids[nome] = r.json()["id"]
+
+    s = get_session()
+    try:
+        for nome in ("backlog velho", "dev velho", "done velho"):
+            t = s.get(Task, ids[nome])
+            t.updated_at = velho
+        s.commit()
+        m = collect_metrics(s, s.get(Project, pid))
+        # só o "dev velho" conta: backlog não é trabalho travado e o
+        # concluído já está entregue
+        assert m["paradas"] == 1
+    finally:
+        s.close()

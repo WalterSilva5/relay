@@ -5,6 +5,7 @@ import { api } from '../api'
 import { t } from '../i18n'
 
 const PAGES = [
+  ['/reunioes', 'Reuniões', 'mic'],
   ['/board', 'Board', 'board'],
   ['/dashboard', 'Dashboard', 'dashboard'],
   ['/meu-dia', 'Meu Dia', 'calendar'],
@@ -13,7 +14,7 @@ const PAGES = [
   ['/goals', 'Goals', 'target'],
   ['/time', 'Time', 'users'],
   ['/metricas', 'Métricas', 'activity'],
-  ['/reunioes', 'Reuniões', 'mic'],
+  ['/calendario', 'Calendário', 'calendar'],
   ['/reviews', 'Reviews', 'clipboard'],
   ['/reviews-pr', 'Reviews de PR', 'search'],
   ['/assistente', 'Assistente', 'sparkles'],

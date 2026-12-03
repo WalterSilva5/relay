@@ -171,9 +171,11 @@ def dev_done_ids_by_project(columns) -> dict:
 
 
 # Colunas que contam como "entregue" (vão para o % Finalizado) além da
-# conclusão formal: estágios de teste/aceite. Normalizado igual ao Dev Box,
+# conclusão formal: Dev Box (desenvolvimento concluído conta como entrega),
+# estágios de teste/aceite. Normalizado igual ao Dev Box,
 # então vale para boards em PT ou EN ("In Test", "Em teste", ...).
 DELIVERED_STAGE_NAMES = frozenset({
+    "devbox",
     "intest", "emteste", "intestes", "emtestes",
     "verified", "verificado", "verificada",
     "accepted", "aceito", "aceita",
@@ -181,10 +183,11 @@ DELIVERED_STAGE_NAMES = frozenset({
 
 
 def delivered_ids(columns, done_ids) -> set:
-    """Ids das colunas que contam como entregues: conclusão formal + teste/aceite.
+    """Ids das colunas que contam como entregues: conclusão formal + Dev Box
+    (desenvolvimento concluído conta como entrega) + teste/aceite.
 
     Ponto de verdade do "% Finalizado": tudo que já passou pelo
-    desenvolvimento E pelo teste conta como entrega, mesmo sem o aceite final.
+    desenvolvimento conta como entrega, mesmo sem o aceite final.
     """
     entregues = set(done_ids or ())
     for c in columns or []:
@@ -226,8 +229,8 @@ def aggregate_dimensions(tasks, done_ids, columns=None) -> dict:
     - `modules`: somente grupos com cartões, cada um com as sub-entregas
       observadas; sem metas, contagens planejadas ou total de endpoints
     - cada módulo traz **duas leituras de cartões**: `developed` (Dev Box ou
-      depois = desenvolvimento concluído) e `done` (entregue = Done ou
-      estágio de teste/aceite: In Test, Verified, Accepted)
+      depois = desenvolvimento concluído) e `done` (entregue = Dev Box, Done
+      ou estágio de teste/aceite: In Test, Verified, Accepted)
     - `sprints`, `platforms`, `process`, `other`: dimensões independentes
     - `unlabeled`: cartões sem nenhuma label de módulo (honestidade da métrica)
     """

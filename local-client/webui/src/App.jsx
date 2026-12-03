@@ -26,6 +26,7 @@ import Skills from './pages/Skills.jsx'
 import Guia from './pages/Guia.jsx'
 import Configuracoes from './pages/Configuracoes.jsx'
 import Design from './pages/Design.jsx'
+import Calendario from './pages/Calendario.jsx'
 import { getActiveProjectId } from './components/ProjectSelector.jsx'
 import PendingTodosReminder from './components/PendingTodosReminder.jsx'
 import CoachTip from './components/CoachTip.jsx'
@@ -88,6 +89,7 @@ export default function App() {
           <Route path="/traducao" element={<Traducao />} />
           <Route path="/configuracoes" element={<Configuracoes />} />
           <Route path="/design" element={<Design />} />
+          <Route path="/calendario" element={<Calendario />} />
           <Route path="*" element={<div className="text-base text-fg-muted">{t('Página não encontrada')}</div>} />
         </Routes>
         <PendingTodosReminder />
