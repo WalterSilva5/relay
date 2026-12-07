@@ -592,18 +592,22 @@ def _goal_progress(s: Session, goal) -> dict:
         t for t in _goal_filter_query(s, goal).all()
         if not t.is_local  # lembrete local não conta em objetivo
     ]
-    from relay.dimensions import delivered_ids
+    from relay.dimensions import delivered_ids, tested_ids
     cols = {t.column.id: t.column for t in tasks if t.column}.values()
     entregues = delivered_ids(list(cols), {c.id for c in cols if c.is_done})
+    testadas = tested_ids(list(cols), {c.id for c in cols if c.is_done})
     done = [t for t in tasks if t.column_id in entregues]
+    tested = [t for t in tasks if t.column_id in testadas]
     pct = round(len(done) / len(tasks) * 100) if tasks else 0
+    tested_pct = round(len(tested) / len(tasks) * 100) if tasks else 0
     days_left = None
     if goal.due_date:
         try:
             days_left = (goal.due_date.date() - date.today()).days
         except Exception:  # noqa: BLE001
             days_left = None
-    return {"total": len(tasks), "done": len(done), "pct": pct, "daysLeft": days_left}
+    return {"total": len(tasks), "done": len(done), "pct": pct,
+            "tested": len(tested), "testedPct": tested_pct, "daysLeft": days_left}
 
 
 def _goal_dict(g, s: Session | None = None) -> dict:
@@ -914,15 +918,19 @@ def project_metrics(s: Session = Depends(db)):
         by_priority[t.priority or "MEDIUM"] = by_priority.get(t.priority or "MEDIUM", 0) + 1
 
     # entregue = Done ou estágio de teste/aceite (mesma regra do board);
+    # testado = Verified em diante (já passou pelo In Test);
     # lead time e throughput continuam medindo a conclusão formal (Done).
-    from relay.dimensions import delivered_ids as _delivered_for
+    from relay.dimensions import delivered_ids as _delivered_for, tested_ids as _tested_for
     _por_projeto: dict[int, list] = {}
     for c in s.query(BoardColumn).all():
         _por_projeto.setdefault(c.project_id, []).append(c)
     _entregues_ids: set[int] = set()
+    _testadas_ids: set[int] = set()
     for _cols in _por_projeto.values():
         _entregues_ids |= _delivered_for(_cols, {c.id for c in _cols if c.is_done})
+        _testadas_ids |= _tested_for(_cols, {c.id for c in _cols if c.is_done})
     delivered_count = len([t for t in all_tasks if t.column_id in _entregues_ids])
+    tested_count = len([t for t in all_tasks if t.column_id in _testadas_ids])
 
     # Per project
     per_project: list[dict] = []
@@ -932,6 +940,7 @@ def project_metrics(s: Session = Depends(db)):
         pdone = [t for t in ptasks if t.column and t.column.is_done]
         _pcols = _por_projeto.get(p.id, [])
         _pent = _delivered_for(_pcols, {c.id for c in _pcols if c.is_done})
+        _ptest = _tested_for(_pcols, {c.id for c in _pcols if c.is_done})
         per_project.append({
             "projectId": p.id,
             "projectName": p.name,
@@ -939,6 +948,7 @@ def project_metrics(s: Session = Depends(db)):
             "totalTasks": len(ptasks),
             "doneTasks": len(pdone),
             "deliveredTasks": len([t for t in ptasks if t.column_id in _pent]),
+            "testedTasks": len([t for t in ptasks if t.column_id in _ptest]),
         })
 
     return {
@@ -947,6 +957,8 @@ def project_metrics(s: Session = Depends(db)):
             "doneTasks": done_count,
             "deliveredTasks": delivered_count,
             "deliveredPct": round(delivered_count / total * 100) if total else 0,
+            "testedTasks": tested_count,
+            "testedPct": round(tested_count / total * 100) if total else 0,
             "completedLast7d": completed_7d,
             "completedLast30d": completed_30d,
             "avgLeadTimeHours": avg_lead,
@@ -3376,17 +3388,21 @@ def project_metrics_dimensions(project_id: int, exclude: str | None = None, s: S
     if fora:
         tasks = [t for t in tasks if t.column_id not in fora]
     dados = aggregate_dimensions(tasks, done_ids, colunas)
-    # totais de primeiro nível: desenvolvimento concluído x finalizado
-    from relay.dimensions import delivered_ids as _entregues_api, dev_done_column as _dev_col_api
+    # totais de primeiro nível: desenvolvimento concluído x testado x finalizado
+    from relay.dimensions import delivered_ids as _entregues_api, dev_done_column as _dev_col_api, tested_ids as _testadas_api
     _cd = _dev_col_api(colunas)
     _dev_ids = {c.id for c in colunas if _cd is not None and c.order >= _cd.order} or set(done_ids)
     _entregues = _entregues_api(colunas, done_ids)
+    _testadas = _testadas_api(colunas, done_ids)
     _nl = [t for t in tasks if not getattr(t, "is_local", False)]
     _done_n = sum(1 for t in _nl if t.column_id in _entregues)
+    _tested_n = sum(1 for t in _nl if t.column_id in _testadas)
     _dev_n = sum(1 for t in _nl if t.column_id in _dev_ids)
     _tot_n = len(_nl)
     dados["done"] = _done_n
     dados["pct"] = round(_done_n / _tot_n * 100) if _tot_n else 0
+    dados["tested"] = _tested_n
+    dados["testedPct"] = round(_tested_n / _tot_n * 100) if _tot_n else 0
     dados["developed"] = _dev_n
     dados["developedPct"] = round(_dev_n / _tot_n * 100) if _tot_n else 0
     return {"projectId": project_id, "excluded": sorted(fora), **dados}

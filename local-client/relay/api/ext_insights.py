@@ -52,6 +52,8 @@ from relay.dimensions import (
     delivered_ids,
     delivered_ids_by_project,
     dev_done_ids_by_project,
+    tested_ids_by_project,
+    backlog_ids_by_project,
 )
 
 router = APIRouter()
@@ -74,6 +76,11 @@ def _dev_ids(s: Session) -> dict:
 def _delivered_ids(s: Session) -> dict:
     """Delivered column ids per project (Done + In Test/Verified/Accepted)."""
     return delivered_ids_by_project(s.query(BoardColumn).all())
+
+
+def _backlog_ids(s: Session) -> dict:
+    """Backlog column ids per project (lowest order: work not started)."""
+    return backlog_ids_by_project(s.query(BoardColumn).all())
 
 
 def _as_date(value):
@@ -117,6 +124,8 @@ def dashboard_summary(s: Session = Depends(db)):
     done_cols = {c.id for c in s.query(BoardColumn).filter(BoardColumn.is_done.is_(True)).all()}
     dev_by_project = _dev_ids(s)
     dev_all = {cid for ids in dev_by_project.values() for cid in ids}
+    backlog_by_project = _backlog_ids(s)
+    backlog_all = {cid for ids in backlog_by_project.values() for cid in ids}
     seven_days_ago = datetime.utcnow() - timedelta(days=7)
     today = datetime.utcnow().date()
 
@@ -129,6 +138,10 @@ def dashboard_summary(s: Session = Depends(db)):
         if _as_date(t.due_date) is not None
         and _as_date(t.due_date) < today
         and t.column_id not in dev_by_project.get(t.project_id, dev_all)
+        # em TODO o desenvolvimento é posterior: backlog não gera alerta
+        # (lembrete local continua alertando: o prazo dele é pessoal)
+        and (getattr(t, "is_local", False)
+             or t.column_id not in backlog_by_project.get(t.project_id, backlog_all))
     )
     fazendo = {
         c.id for c in s.query(BoardColumn).filter(BoardColumn.name == "Fazendo").all()
@@ -154,6 +167,8 @@ def dashboard_overdue(
     """
     dev_by_project = _dev_ids(s)
     dev_all = {cid for ids in dev_by_project.values() for cid in ids}
+    backlog_by_project = _backlog_ids(s)
+    backlog_all = {cid for ids in backlog_by_project.values() for cid in ids}
     today = datetime.utcnow().date()
     candidates = (
         s.query(Task)
@@ -164,7 +179,9 @@ def dashboard_overdue(
     items = []
     for t in candidates:
         dev_ids = dev_by_project.get(t.project_id, dev_all)
-        if _as_date(t.due_date) < today and t.column_id not in dev_ids:
+        backlog = backlog_by_project.get(t.project_id, backlog_all)
+        if (_as_date(t.due_date) < today and t.column_id not in dev_ids
+                and (getattr(t, "is_local", False) or t.column_id not in backlog)):
             items.append({
                 "id": t.id,
                 "code": t.code,
@@ -234,8 +251,9 @@ def metrics_detail(s: Session = Depends(db)):
     type/priority, and the 8 calendar-week (Mon-Sun) throughput buckets the
     GUI draws.
 
-    Progress counts (summary ``done``, byType/byPriority/byProject) use the
-    delivered rule (Done + In Test/Verified/Accepted). Flow counters
+    Progress counts (summary ``done``/``tested``, byType/byPriority/byProject) use the
+    delivered rule (Done + In Test/Verified/Accepted) and the tested rule
+    (Verified em diante). Flow counters
     (last7d/last30d/lead time/throughput) keep the formal Done column.
     """
     now = datetime.utcnow()
@@ -247,8 +265,12 @@ def metrics_detail(s: Session = Depends(db)):
     done_tasks = [t for t in tasks if cols_by_id.get(t.column_id) and cols_by_id[t.column_id].is_done]
     entregues_por_projeto = _delivered_ids(s)
     entregues_ids = {cid for ids in entregues_por_projeto.values() for cid in ids}
+    testadas_por_projeto = tested_ids_by_project(s.query(BoardColumn).all())
+    testadas_ids = {cid for ids in testadas_por_projeto.values() for cid in ids}
     delivered_tasks = [t for t in tasks if t.column_id in entregues_ids]
+    tested_tasks = [t for t in tasks if t.column_id in testadas_ids]
     delivered_ids_set = {t.id for t in delivered_tasks}
+    tested_ids_set = {t.id for t in tested_tasks}
 
     last_7d = sum(1 for t in done_tasks if t.updated_at and t.updated_at >= seven_ago)
     last_30d = sum(1 for t in done_tasks if t.updated_at and t.updated_at >= thirty_ago)
@@ -262,9 +284,13 @@ def metrics_detail(s: Session = Depends(db)):
     avg_cycle = avg_lead  # same approximation as the GUI
 
     dev_all = {cid for ids in _dev_ids(s).values() for cid in ids}
+    backlog_por_projeto = _backlog_ids(s)
+    backlog_all = {cid for ids in backlog_por_projeto.values() for cid in ids}
     overdue = sum(
         1 for t in tasks
         if t.due_date and t.due_date < now and t.column_id not in dev_all
+        and (getattr(t, "is_local", False)
+             or t.column_id not in backlog_por_projeto.get(t.project_id, backlog_all))
     )
 
     weeks = []
@@ -281,27 +307,34 @@ def metrics_detail(s: Session = Depends(db)):
     by_type: dict[str, dict] = {}
     for t in tasks:
         tp = t.type or "FEATURE"
-        entry = by_type.setdefault(tp, {"type": tp, "total": 0, "done": 0})
+        entry = by_type.setdefault(tp, {"type": tp, "total": 0, "done": 0, "tested": 0})
         entry["total"] += 1
         if t.id in delivered_ids_set:
             entry["done"] += 1
+        if t.id in tested_ids_set:
+            entry["tested"] += 1
     for entry in by_type.values():
         entry["pct"] = round(entry["done"] / entry["total"] * 100) if entry["total"] else 0
+        entry["testedPct"] = round(entry["tested"] / entry["total"] * 100) if entry["total"] else 0
 
     by_priority: dict[str, dict] = {}
     for t in tasks:
         pr = t.priority or "MEDIUM"
-        entry = by_priority.setdefault(pr, {"priority": pr, "total": 0, "done": 0})
+        entry = by_priority.setdefault(pr, {"priority": pr, "total": 0, "done": 0, "tested": 0})
         entry["total"] += 1
         if t.id in delivered_ids_set:
             entry["done"] += 1
+        if t.id in tested_ids_set:
+            entry["tested"] += 1
     for entry in by_priority.values():
         entry["pct"] = round(entry["done"] / entry["total"] * 100) if entry["total"] else 0
+        entry["testedPct"] = round(entry["tested"] / entry["total"] * 100) if entry["total"] else 0
 
     by_project = []
     for p in s.query(Project).order_by(Project.name).all():
         ptasks = [t for t in tasks if t.project_id == p.id]
         pdone = [t for t in ptasks if t.id in delivered_ids_set]
+        ptested = [t for t in ptasks if t.id in tested_ids_set]
         by_project.append({
             "projectId": p.id,
             "key": p.key,
@@ -309,12 +342,15 @@ def metrics_detail(s: Session = Depends(db)):
             "total": len(ptasks),
             "done": len(pdone),
             "pct": round(len(pdone) / len(ptasks) * 100) if ptasks else 0,
+            "tested": len(ptested),
+            "testedPct": round(len(ptested) / len(ptasks) * 100) if ptasks else 0,
         })
 
     return {
         "summary": {
             "total": len(tasks),
             "done": len(delivered_tasks),
+            "tested": len(tested_tasks),
             "last7d": last_7d,
             "last30d": last_30d,
             "avgLeadHours": avg_lead,

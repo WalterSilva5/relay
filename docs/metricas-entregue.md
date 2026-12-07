@@ -1,28 +1,34 @@
-# Métricas — regra "entregue" no % Finalizado
+# Métricas — regra "entregue" no % Finalizado (e estágio "testado")
 
-Documento de referência da regra aplicada no commit `7d2a51a`, da auditoria de
-consistência feita depois dela **e da inclusão do Dev Box (ver "Atualização"
-no fim)**. Vale para a API, a GUI PySide e a webui.
+Documento de referência da regra aplicada no commit `7d2a51a` e da auditoria de
+consistência feita depois dela. Vale para a API, a GUI PySide e a webui.
 
-## A regra
+## As regras
 
-**Entregue = coluna de conclusão formal (`is_done`) + Dev Box + estágios de
-teste/aceite.**
+**Entregue = coluna de conclusão formal (`is_done`) + estágios de teste/aceite.**
 
-Um card que já passou pelo desenvolvimento conta no `% Finalizado`, mesmo que
-o aceite final (`Done`) ainda não tenha acontecido.
+Um card que já passou pelo desenvolvimento e entrou em teste conta no
+`% Finalizado`, mesmo que o aceite final (`Done`) ainda não tenha acontecido.
 O ponto de verdade é `relay/dimensions.py::delivered_ids` (e o agregado por
 projeto `delivered_ids_by_project`).
 
+**Testado = Verified em diante** (verificação + aceite + conclusão formal).
+
+Terceiro estágio da métrica: o card que já passou pelo In Test. Subconjunto
+do entregue — In Test conta como entregue, mas ainda não como testado.
+O ponto de verdade é `relay/dimensions.py::tested_ids` (e o agregado
+`tested_ids_by_project`).
+
 ### Colunas que contam
 
-| Origem | Nomes reconhecidos |
-|---|---|
-| Conclusão formal | qualquer coluna com `is_done = true` (normalmente `Done`/`Feito`) |
-| Desenvolvimento concluído | `Dev Box` |
-| Teste | `In Test`, `Em teste`, `In Testes`, `Em testes` |
-| Verificação | `Verified`, `Verificado`, `Verificada` |
-| Aceite | `Accepted`, `Aceito`, `Aceita` |
+| Origem | Entregue | Testado |
+|---|---|---|
+| Conclusão formal (`is_done = true`, ex. `Done`/`Feito`) | sim | sim |
+| `Dev Box` | — (só desenvolvimento concluído) | — |
+| Teste (`In Test`, `Em teste`, ...) | sim | — |
+| Verificação (`Verified`, ...) | sim | sim |
+| Aceite (`Accepted`, ...) | sim | sim |
+| `Rework` | — (voltou do teste) | — |
 
 O nome é normalizado (minúsculas, sem acento, sem espaços/pontuação), então
 `In Test`, `in test` e `EM TESTE` são a mesma coisa. **`Rework` não conta**:
@@ -33,14 +39,7 @@ Há duas leituras de progresso, sempre separadas:
 - **`developed`** — card em `Dev Box` ou em qualquer coluna depois dela
   (desenvolvimento concluído). Sem `Dev Box` no board, cai na coluna de
   conclusão formal.
-- **`done`** — entregue pela regra acima (`Done` + Dev Box + teste/aceite).
-
-> Nota: até nov/2026 o Dev Box **não** contava como entregue (só como
-> desenvolvido), então `Entregue` e `Desenvolvimento concluído` eram métricas
-> bem distintas. Com a inclusão, as duas coincidem exceto por cards em
-> `Rework` (dev concluído, mas não entregue). Os números da seção
-> "Antes × depois no workspace real" abaixo são da coleta de 25/11/2026,
-> anterior à inclusão — servem de histórico, não de referência atual.
+- **`done`** — entregue pela regra acima (`Done` + teste/aceite).
 
 ## Antes × depois no workspace real
 
@@ -172,16 +171,16 @@ usado pelas telas que agregam vários projetos (webui/API/GUI).
 API (`To do`, `Dev Box`, `In Test`, `Verified`, `Accepted`, `Rework`, `Done`),
 com um card em cada coluna, e confere ponta a ponta:
 
-- `/api/projects/{id}/metrics/dimensions` — `done` = 5 entregues
-  (Dev Box + In Test + Verified + Accepted + Done),
+- `/api/projects/{id}/metrics/dimensions` — `done` = 4 entregues
+  (In Test + Verified + Accepted + Done),
   `developed` = 6 (Dev Box em diante), `Rework` fora do `done`;
-- `/api/projects/metrics` — `doneTasks` = 1 (formal), `deliveredTasks` = 5,
-  `deliveredPct` = 71%;
-- `/api/projects/{id}/goals` e `/api/goals/{id}/progress` — `done` = 5;
-- `/api/projects/{id}/members` — `done` = 5, `developed` = 6;
-- `/api/projects/{id}/team/weekly` — progresso `5/7 (71%)`, "em aberto" = 2
-  (To do + Rework), enquanto `doneInWeek` (fluxo via `done_at`) continua separado;
-- um card extra em `Rework` não muda o entregue (5), mas sobe o total e o
+- `/api/projects/metrics` — `doneTasks` = 1 (formal), `deliveredTasks` = 4,
+  `deliveredPct` = 57%;
+- `/api/projects/{id}/goals` e `/api/goals/{id}/progress` — `done` = 4;
+- `/api/projects/{id}/members` — `done` = 4, `developed` = 6;
+- `/api/projects/{id}/team/weekly` — progresso `4/7 (57%)`, "em aberto" = 3
+  (To do + Dev Box + Rework), enquanto `doneInWeek` (fluxo via `done_at`) continua separado;
+- um card extra em `Rework` não muda o entregue (4), mas sobe o total e o
   `developed`.
 
 Comando executado:
@@ -195,4 +194,6 @@ PYTHONPATH="$PWD:$PWD/.venv/lib/python3.14/site-packages" \
   tests/test_metrics_pdf.py tests/test_membros.py -q
 ```
 
-Resultado: **54 passed**.
+Resultado: **106 passed** (`test_entregue_consistencia`, `test_dimensions`,
+`test_metrics_pdf`, `test_membros`, `test_stages`, `test_local_tasks`,
+`test_calendar`, `test_i18n_catalog`, `test_skills_sync`).

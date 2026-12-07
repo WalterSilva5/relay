@@ -232,7 +232,7 @@ curl -s -X POST http://127.0.0.1:9777/api/tasks -H 'Content-Type: application/js
 - `PATCH /api/tasks/{code}` com `{"isLocal": true|false}` converte
 - **Nao entra no progresso** (% concluido, WIP, por coluna/responsavel/epico/
   modulo/estagio, goals); as respostas trazem `local: N`
-- **Gera alerta de prazo**: vencidas, paradas 3d+ (em andamento, fora do backlog e da entrega) e "vence em 7 dias"
+- **Gera alerta de prazo**: vencidas (em andamento: fora do backlog e da entrega), paradas 3d+ (em andamento, fora do backlog e da entrega) e "vence em 7 dias"
 
 ## Reunioes (gravacoes do desktop)
 
@@ -1216,7 +1216,8 @@ curl -s http://127.0.0.1:9777/api/projects/{PROJECT_ID}/board | jq '{
 
 - **Tarefas em "Fazendo"**: trabalho em andamento — verifique se deve continuar
 - **Tarefas bloqueadas** (`blocked: true`): identificar o motivo e se pode desbloquear
-- **Tarefas vencidas** (`dueDate` no passado): prioridade alta
+- **Tarefas vencidas** (`dueDate` no passado, já fora do backlog): prioridade alta.
+  Em TODO o desenvolvimento é posterior: backlog não gera alerta.
 - **Tarefas com `requiresHuman: true`**: NAO tocar, sao exclusivas do dev
 - **WIP limits**: respeitar o limite de tarefas por coluna
 

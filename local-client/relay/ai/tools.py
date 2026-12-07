@@ -250,18 +250,21 @@ def get_project_metrics() -> str:
         projects = s.query(Project).all()
         if not projects:
             return "Nenhum projeto."
-        from relay.dimensions import delivered_ids
+        from relay.dimensions import delivered_ids, tested_ids
         out = []
         for p in projects:
             tasks = s.query(Task).filter(
                 Task.project_id == p.id, Task.deleted_at.is_(None)).all()
             cols = s.query(BoardColumn).filter(
                 BoardColumn.project_id == p.id).all()
-            # entregue = Done + In Test/Verified/Accepted (regra do % Finalizado)
+            # entregue = Done + In Test/Verified/Accepted (regra do % Finalizado);
+            # testado = Verified em diante
             entregues = delivered_ids(cols, {c.id for c in cols if c.is_done})
+            testadas = tested_ids(cols, {c.id for c in cols if c.is_done})
             done = sum(1 for t in tasks if t.column_id in entregues)
+            tested = sum(1 for t in tasks if t.column_id in testadas)
             out.append(f"{p.key} — {p.name}: {len(tasks)} tarefas, {done} entregues, "
-                       f"{len(tasks) - done} em aberto")
+                       f"{tested} testadas, {len(tasks) - done} em aberto")
         return "\n".join(out)
     finally:
         s.close()

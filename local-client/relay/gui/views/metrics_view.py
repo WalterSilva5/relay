@@ -171,14 +171,17 @@ class MetricsView(QWidget):
             # Cycle time (same approximation as lead time for now)
             avg_cycle = avg_lead
 
-            # Overdue tasks: prazo no passado e dev ainda não concluído
+            # Overdue tasks: prazo no passado, dev ainda não concluído e já
+            # fora do backlog (em TODO o desenvolvimento é posterior).
             # (corte por projeto, como no dashboard)
-            from relay.dimensions import dev_done_ids_by_project
+            from relay.dimensions import dev_done_ids_by_project, backlog_ids_by_project
             dev_por_projeto = dev_done_ids_by_project(cols)
             dev_todas = {cid for ids in dev_por_projeto.values() for cid in ids}
+            backlog_todas = {cid for ids in backlog_ids_by_project(cols).values() for cid in ids}
             overdue = sum(
                 1 for task in tasks
                 if task.due_date and task.due_date < now and task.column_id not in dev_todas
+                and (getattr(task, "is_local", False) or task.column_id not in backlog_todas)
             )
 
             def fmt_hours(h):

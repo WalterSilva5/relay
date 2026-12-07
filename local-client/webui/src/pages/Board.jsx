@@ -477,12 +477,20 @@ export default function Board() {
   // SEMPRE no escopo do projeto inteiro (boardFull, sem filtro de sprint):
   // o kanban filtra por sprint, mas a métrica é do projeto — igual à API/PDF.
   const mCols = boardFull ? [...boardFull.columns].sort((a, b) => a.order - b.order) : cols
-  // Entregue = conclusão formal + Dev Box + estágios de teste/aceite (mesma regra do backend).
-  const DELIVERED_STAGES = new Set(['devbox', 'intest', 'emteste', 'intestes', 'emtestes',
+  // Entregue = conclusão formal + estágios de teste/aceite (mesma regra do backend).
+  // Dev Box NÃO entra aqui: é só desenvolvimento concluído.
+  const DELIVERED_STAGES = new Set(['intest', 'emteste', 'intestes', 'emtestes',
     'verified', 'verificado', 'verificada', 'accepted', 'aceito', 'aceita'])
+  // Testado = Verified em diante (já passou pelo In Test). Subconjunto do entregue.
+  const TESTED_STAGES = new Set(['verified', 'verificado', 'verificada',
+    'accepted', 'aceito', 'aceita'])
   const doneColIds = new Set(mCols.flatMap((c) => {
     const slug = String(c.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
     return (c.isDone || DELIVERED_STAGES.has(slug)) ? [c.id] : []
+  }))
+  const testedColIds = new Set(mCols.flatMap((c) => {
+    const slug = String(c.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
+    return (c.isDone || TESTED_STAGES.has(slug)) ? [c.id] : []
   }))
   const normName = (n) => (n || '').toLowerCase().replace(/[^a-z0-9]/g, '')
   const devBoxCol = [...mCols].sort((a, b) => a.order - b.order).find((c) => normName(c.name) === 'devbox')
@@ -493,13 +501,22 @@ export default function Board() {
   const localTasks = mTasksAll.filter((tk) => tk.isLocal).length
   const doneTasks = tasksMetric.filter((tk) => doneColIds.has(tk.columnId)).length
   const pct = tasksMetric.length ? Math.round((doneTasks / tasksMetric.length) * 100) : 0
+  const testedTasks = tasksMetric.filter((tk) => testedColIds.has(tk.columnId)).length
+  const testedPct = tasksMetric.length ? Math.round((testedTasks / tasksMetric.length) * 100) : 0
   const developedTasks = tasksMetric.filter((tk) => devColIds.has(tk.columnId)).length
   const devPct = tasksMetric.length ? Math.round((developedTasks / tasksMetric.length) * 100) : 0
   const devColName = devBoxCol ? devBoxCol.name : null
   const wipAlerts = mCols.filter((c) => c.wipLimit && c.wipLimit > 0 && c.tasks.length > c.wipLimit)
   const today0 = new Date(); today0.setHours(0,0,0,0)
+  // Vencida = prazo no passado + dev não concluído + já fora do backlog
+  // (em TODO o desenvolvimento é posterior: não gera alerta).
+  // Lembrete local não passa pelo corte do backlog: o prazo é pessoal.
+  const backlogOrder = mCols.length ? Math.min(...mCols.map((c) => c.order ?? 0)) : 0
+  const colOrder = new Map(mCols.map((c) => [c.id, c.order ?? 0]))
+  const saiuDoBacklog = (tk) => (colOrder.get(tk.columnId) ?? 0) > backlogOrder
+  const ehVencida = (tk) => tk.dueDate && new Date(tk.dueDate) < today0 && !devColIds.has(tk.columnId) && (tk.isLocal || saiuDoBacklog(tk))
   // alertas de prazo/fluxo contam TODAS as tarefas (a local é lembrete de entrega)
-  const vencidos = mTasksAll.filter((tk) => tk.dueDate && new Date(tk.dueDate) < today0 && !devColIds.has(tk.columnId))
+  const vencidos = mTasksAll.filter(ehVencida)
   // Parada = em andamento (fora do backlog e do Done) sem atualização há 3+ dias.
   // Mesma regra do coach e do contexto de reunião: backlog envelhecido não é
   // trabalho travado, e 14 dias escondia o travamento real.
@@ -906,7 +923,7 @@ export default function Board() {
                             </div>
 
                             {task.dueDate && (
-                              <p className={`text-xs ${new Date(task.dueDate) < today0 && !devColIds.has(task.columnId) ? 'font-bold text-danger' : 'text-fg-muted'}`}>
+                              <p className={`text-xs ${ehVencida(task) ? 'font-bold text-danger' : 'text-fg-muted'}`}>
                                 📅 {new Date(task.dueDate).toLocaleDateString()}
                               </p>
                             )}
@@ -1005,9 +1022,14 @@ export default function Board() {
                   <Progress value={pct} tone={pct === 100 ? 'success' : 'warning'} className="min-w-0 flex-1" label={t('Entregue')} />
                   <span className="w-24 shrink-0 text-right text-sm font-semibold tabular-nums">{pct}% ({doneTasks}/{tasksMetric.length})</span>
                 </div>
+                <div className="flex items-center gap-2" title={t('Cards testados: já passaram pelo In Test (Verified em diante)')}>
+                  <span className="w-40 shrink-0 text-xs font-semibold text-fg-muted">{t('Testado')}</span>
+                  <Progress value={testedPct} tone={testedPct === 100 ? 'success' : 'info'} className="min-w-0 flex-1" label={t('Testado')} />
+                  <span className="w-24 shrink-0 text-right text-sm font-semibold tabular-nums">{testedPct}% ({testedTasks}/{tasksMetric.length})</span>
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="w-40 shrink-0" />
-                  <span className="text-xs text-fg-muted">{t('Desmarcar estágios em “Posição no fluxo” tira os cards do cálculo dos dois percentuais.')}</span>
+                  <span className="text-xs text-fg-muted">{t('Desmarcar estágios em “Posição no fluxo” tira os cards do cálculo dos três percentuais.')}</span>
                   <span className="ml-auto flex flex-wrap gap-2">
                     {activeSprint?.endDate && (() => {
                       const d = daysUntil(activeSprint.endDate)
@@ -1341,6 +1363,7 @@ export default function Board() {
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Sem responsável')}</span><span className="font-bold">{unassignedTot} ({unassignedPct}%)</span></div>
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Desenvolvimento concluído')}</span><span className="font-bold text-accent">{developedTasks}/{tasksMetric.length} ({devPct}%)</span></div>
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Entregue')}</span><span className="font-bold text-accent">{doneTasks}/{tasksMetric.length} ({pct}%)</span></div>
+                  <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Testado')}</span><span className="font-bold text-accent">{testedTasks}/{tasksMetric.length} ({testedPct}%)</span></div>
                   {localTasks > 0 && (
                     <p className="pt-0.5 text-xs text-fg-muted" title={t('Lembretes locais não entram no progresso, mas contam no alerta de prazo')}>
                       {localTasks} {t('local(is) fora do progresso')}
@@ -1371,6 +1394,11 @@ export default function Board() {
                   <span className="w-40 shrink-0 text-xs">{t('Entregue')}</span>
                   <Progress value={pct} tone={pct===100?'success':'warning'} className="min-w-0 flex-1" label={t('Entregue')} />
                   <span className="w-24 shrink-0 text-right text-xs text-fg-muted tabular-nums">{doneTasks}/{tasksMetric.length} · {pct}%</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-40 shrink-0 text-xs">{t('Testado')}</span>
+                  <Progress value={testedPct} tone={testedPct===100?'success':'info'} className="min-w-0 flex-1" label={t('Testado')} />
+                  <span className="w-24 shrink-0 text-right text-xs text-fg-muted tabular-nums">{testedTasks}/{tasksMetric.length} · {testedPct}%</span>
                 </div>
               </div>
             </Card>
@@ -1660,7 +1688,7 @@ export default function Board() {
                 const done = q.filter((tk) => doneColIds.has(tk.columnId)).length
                 const developed = q.filter((tk) => devColIds.has(tk.columnId)).length
                 const pct = tot ? Math.round(developed/tot*100) : 0
-                const overdue = q.filter((tk) => tk.dueDate && new Date(tk.dueDate) < today0 && !devColIds.has(tk.columnId)).length
+                const overdue = q.filter(ehVencida).length
                 return { tot, done, developed, pct, overdue }
               })()
               return (

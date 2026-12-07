@@ -54,6 +54,7 @@ export default function Metricas() {
   const cards = [
     { lbl: t('Total'), val: s.totalTasks ?? '—', ico: 'clipboard', tone: 'accent' },
     { lbl: t('Entregues'), val: (s.deliveredTasks ?? s.doneTasks) ?? '—', ico: 'check', tone: 'success' },
+    { lbl: t('Testados'), val: s.testedTasks ?? '—', ico: 'check', tone: 'success' },
     { lbl: t('Concluídas (Done)'), val: s.doneTasks ?? '—', ico: 'check', tone: 'success' },
     { lbl: t('Concluídas 7d'), val: s.completedLast7d ?? '—', ico: 'calendar', tone: 'accent' },
     { lbl: t('Concluídas 30d'), val: s.completedLast30d ?? '—', ico: 'calendar', tone: 'accent' },

@@ -94,21 +94,29 @@ def collect_metrics(session, project, exclude_ids: set[int] | None = None) -> di
     excluidos = set(exclude_ids or ())
     if excluidos:
         tasks = [t for t in tasks if t.column_id not in excluidos]
-    from relay.dimensions import dev_done_column as _dev_col_fn, delivered_ids as _entregues_fn
+    from relay.dimensions import dev_done_column as _dev_col_fn, delivered_ids as _entregues_fn, tested_ids as _testadas_fn, backlog_ids as _backlog_fn
     _col_dev_top = _dev_col_fn(cols)
     dev_ids_top = {c.id for c in cols if _col_dev_top is not None and c.order >= _col_dev_top.order} or set(done_ids)
     entregues_ids = _entregues_fn(cols, done_ids)
+    testadas_ids = _testadas_fn(cols, done_ids)
+    backlog = _backlog_fn(cols)
     total = len(tasks)
     done = sum(1 for t in tasks if t.column_id in entregues_ids)
     pct = round(done / total * 100) if total else 0
-    # dois status de primeiro nível: desenvolvimento concluído (Dev Box ou
-    # depois) x finalizado (entregue = Done ou teste/aceite)
+    tested = sum(1 for t in tasks if t.column_id in testadas_ids)
+    tested_pct = round(tested / total * 100) if total else 0
+    # três status de primeiro nível: desenvolvimento concluído (Dev Box ou
+    # depois) x testado (Verified em diante) x finalizado (entregue = Done ou teste/aceite)
     developed = sum(1 for t in tasks if t.column_id in dev_ids_top)
     developed_pct = round(developed / total * 100) if total else 0
 
     hoje = date.today()
-    # vencida = prazo no passado e dev ainda não concluído (mesma regra da tela)
-    vencidas = [t for t in todas if t.due_date and t.due_date.date() < hoje and t.column_id not in dev_ids_top]
+    # vencida = prazo no passado E dev ainda não concluído E já saiu do
+    # backlog (em TODO o desenvolvimento é posterior: não gera alerta).
+    # Lembrete local não passa pelo corte do backlog: o prazo é pessoal.
+    vencidas = [t for t in todas if t.due_date and t.due_date.date() < hoje
+                and t.column_id not in dev_ids_top
+                and (getattr(t, "is_local", False) or t.column_id not in backlog)]
     limite = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     limite = limite.fromordinal(limite.toordinal() - 3)
     # parada = em andamento (fora do backlog e do entregue) sem atualização há 3+ dias
@@ -251,6 +259,8 @@ def collect_metrics(session, project, exclude_ids: set[int] | None = None) -> di
         "excluded": sorted(excluidos),
         "done": done,
         "pct": pct,
+        "tested": tested,
+        "testedPct": tested_pct,
         "developed": developed,
         "developedPct": developed_pct,
         "developmentColumn": _col_dev_top.name if _col_dev_top is not None else None,

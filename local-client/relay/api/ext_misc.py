@@ -97,17 +97,21 @@ def _goal_progress(s: Session, goal: Goal) -> dict:
     if goal.sprint_id:
         q = q.filter(Task.sprint_id == goal.sprint_id)
     tasks = [t for t in q.all() if not t.is_local]
-    from relay.dimensions import delivered_ids
+    from relay.dimensions import delivered_ids, tested_ids
     cols = {t.column.id: t.column for t in tasks if t.column}.values()
     entregues = delivered_ids(list(cols), {c.id for c in cols if c.is_done})
+    testadas = tested_ids(list(cols), {c.id for c in cols if c.is_done})
     done = [t for t in tasks if t.column_id in entregues]
+    tested = [t for t in tasks if t.column_id in testadas]
     pct = round(len(done) / len(tasks) * 100) if tasks else 0
-    return {"done": len(done), "total": len(tasks), "pct": pct}
+    tested_pct = round(len(tested) / len(tasks) * 100) if tasks else 0
+    return {"done": len(done), "total": len(tasks), "pct": pct,
+            "tested": len(tested), "testedPct": tested_pct}
 
 
 @router.get("/api/goals/{goal_id}/progress")
 def goal_progress(goal_id: int, s: Session = Depends(db)):
-    """Lightweight progress for one goal (``{done, total, pct}``)."""
+    """Lightweight progress for one goal (``{done, total, pct, tested, testedPct}``)."""
     goal = s.query(Goal).filter(Goal.id == goal_id).first()
     if not goal:
         raise HTTPException(404, "Goal not found")

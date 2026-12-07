@@ -45,7 +45,7 @@ def project_context(session, project_id: int, limits: dict | None = None) -> str
         ProjectDailyEntry,
         Task,
     )
-    from relay.dimensions import aggregate_dimensions, delivered_ids
+    from relay.dimensions import aggregate_dimensions, delivered_ids, tested_ids, backlog_ids
 
     projeto = session.query(Project).filter(Project.id == project_id).first()
     if projeto is None:
@@ -60,8 +60,10 @@ def project_context(session, project_id: int, limits: dict | None = None) -> str
     )
     por_id = {c.id: c for c in cols}
     done_ids = {c.id for c in cols if c.is_done}
-    # "concluído" no contexto segue a regra do % Finalizado (Done + teste/aceite)
+    # "concluído" no contexto segue a regra do % Finalizado (Done + teste/aceite);
+    # "testado" conta Verified em diante (já passou pelo In Test)
     entregues_ids = delivered_ids(cols, done_ids)
+    testadas_ids = tested_ids(cols, done_ids)
     primeira = cols[0].order if cols else 0
 
     tasks = (
@@ -79,11 +81,13 @@ def project_context(session, project_id: int, limits: dict | None = None) -> str
 
     abertos = [t for t in tasks if t.column_id not in entregues_ids]
     concluidos = len(tasks) - len(abertos)
+    testados = sum(1 for t in tasks if t.column_id in testadas_ids)
     pct = round(concluidos / len(tasks) * 100) if tasks else 0
 
     linhas = [f"## Projeto — {projeto.key} · {projeto.name}"]
     linhas.append(
         f"- Board: {len(tasks)} cards · {concluidos} concluídos ({pct}%) · "
+        f"{testados} testados · "
         f"{len(abertos)} em aberto · {sum(1 for t in abertos if not t.assignee)} sem responsável"
     )
     por_coluna = [
@@ -111,7 +115,8 @@ def project_context(session, project_id: int, limits: dict | None = None) -> str
             linhas.append(f"- {t.code} · {t.title[:80]} — {col.name if col else '?'} · {dono}{marca}")
 
     atrasados = sorted(
-        (t for t in abertos if t.due_date and t.due_date.date() < hoje),
+        (t for t in abertos if t.due_date and t.due_date.date() < hoje
+         and t.column_id not in backlog_ids(cols)),
         key=lambda t: t.due_date,
     )
     if atrasados:

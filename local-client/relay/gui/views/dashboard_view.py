@@ -246,10 +246,11 @@ class DashboardView(QWidget):
         }
         # corte de dev por projeto: a partir de Dev Box o compromisso de
         # desenvolvimento foi cumprido e o card deixa de ser "vencido"
-        from relay.dimensions import dev_done_ids_by_project
+        from relay.dimensions import dev_done_ids_by_project, backlog_ids_by_project
         _todas_cols = s.query(BoardColumn).all()
         _dev_por_projeto = dev_done_ids_by_project(_todas_cols)
         dev_cols = {cid for ids in _dev_por_projeto.values() for cid in ids}
+        _backlog_todas = {cid for ids in backlog_ids_by_project(_todas_cols).values() for cid in ids}
         seven_days_ago = datetime.utcnow() - timedelta(days=7)
         done_recent = [
             t for t in active_tasks
@@ -261,6 +262,7 @@ class DashboardView(QWidget):
         overdue = [
             t for t in active_tasks
             if t.due_date and (t.due_date.date() if hasattr(t.due_date, 'date') else t.due_date) < today and t.column_id not in dev_cols
+            and (getattr(t, "is_local", False) or t.column_id not in _backlog_todas)
         ]
         self._summary_cards["overdue"]["value"].setText(str(len(overdue)))
 
@@ -274,10 +276,16 @@ class DashboardView(QWidget):
     def _refresh_overdue(self, s):
         self._clear_layout(self._overdue_list)
 
-        # mesmo corte do resumo: por projeto, a partir do dev concluído
-        from relay.dimensions import dev_done_ids_by_project
-        _dev_por_projeto = dev_done_ids_by_project(s.query(BoardColumn).all())
+        # mesmo corte do resumo: por projeto, a partir do dev concluído;
+        # backlog não gera alerta (desenvolvimento posterior), local continua
+        # (o prazo do lembrete pessoal é pessoal)
+        from sqlalchemy import or_ as _or
+
+        from relay.dimensions import dev_done_ids_by_project, backlog_ids_by_project
+        _todas = s.query(BoardColumn).all()
+        _dev_por_projeto = dev_done_ids_by_project(_todas)
         dev_cols = {cid for ids in _dev_por_projeto.values() for cid in ids}
+        _backlog_todas = {cid for ids in backlog_ids_by_project(_todas).values() for cid in ids}
         today = datetime.utcnow().date()
         overdue_tasks = (
             s.query(Task)
@@ -285,6 +293,8 @@ class DashboardView(QWidget):
                 Task.deleted_at.is_(None),
                 Task.due_date < today,
                 Task.column_id.notin_(dev_cols) if dev_cols else True,
+                _or(Task.is_local.is_(True),
+                    Task.column_id.notin_(_backlog_todas) if _backlog_todas else True),
             )
             .order_by(Task.due_date.asc())
             .all()

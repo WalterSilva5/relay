@@ -59,13 +59,17 @@ def _mk_task(client, pid, col, title, **kw):
 
 
 def _seed_board(client, project):
-    """2 open + 1 done + 1 overdue open + 1 overdue-but-done."""
+    """2 open + 1 done + 1 overdue open + 1 overdue-but-done.
+
+    A "vencida" fica em "Fazendo" (em andamento): backlog ("A fazer") não
+    gera alerta de prazo, pois o desenvolvimento é posterior.
+    """
     pid, cols = project
     past = (datetime.utcnow() - timedelta(days=3)).isoformat()
     _mk_task(client, pid, cols["A fazer"], "aberta 1")
     _mk_task(client, pid, cols["Fazendo"], "em progresso")
     _mk_task(client, pid, cols["Feito"], "concluida")
-    _mk_task(client, pid, cols["A fazer"], "vencida", dueDate=past)
+    _mk_task(client, pid, cols["Fazendo"], "vencida", dueDate=past)
     _mk_task(client, pid, cols["Feito"], "vencida mas entregue", dueDate=past)
     return pid
 
@@ -79,7 +83,7 @@ def test_dashboard_summary_cards(client, project):
     assert s["totalActive"] == 5
     assert s["done7d"] == 2  # concluida + vencida mas entregue
     assert s["overdue"] == 1  # só "vencida" (dev entregue sai do corte)
-    assert s["inProgress"] == 1
+    assert s["inProgress"] == 2  # "em progresso" + "vencida" (ambas em Fazendo)
 
 
 def test_dashboard_overdue_list(client, project):
@@ -100,9 +104,21 @@ def test_dashboard_projects_progress(client, project):
     assert (p["key"], p["total"], p["done"]) == ("INS", 5, 2)
     assert p["pct"] == 40
     by_name = {c["name"]: c["count"] for c in p["columns"]}
-    assert by_name["A fazer"] == 2
-    assert by_name["Fazendo"] == 1
+    assert by_name["A fazer"] == 1
+    assert by_name["Fazendo"] == 2
     assert by_name["Feito"] == 2
+
+
+def test_backlog_vencido_nao_gera_alerta(client, project):
+    """Card com prazo passado ainda no backlog ("A fazer") não é vencido."""
+    pid, cols = project
+    past = (datetime.utcnow() - timedelta(days=3)).isoformat()
+    _mk_task(client, pid, cols["A fazer"], "backlog vencido", dueDate=past)
+    s = client.get("/api/dashboard/summary").json()
+    assert s["overdue"] == 0
+    assert client.get("/api/dashboard/overdue").json() == []
+    d = client.get("/api/metrics/detail").json()
+    assert d["summary"]["overdue"] == 0
 
 
 # --- metrics detail --------------------------------------------------------
@@ -134,7 +150,7 @@ def test_metrics_detail_parity(client, project):
 def test_metrics_detail_counts_overdue(client, project):
     pid, cols = project
     past = (datetime.utcnow() - timedelta(days=1)).isoformat()
-    _mk_task(client, pid, cols["A fazer"], "atrasada", dueDate=past)
+    _mk_task(client, pid, cols["Fazendo"], "atrasada", dueDate=past)
     d = client.get("/api/metrics/detail").json()
     assert d["summary"]["overdue"] == 1
 

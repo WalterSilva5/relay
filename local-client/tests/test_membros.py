@@ -18,7 +18,8 @@ def _projeto():
     s.flush()
     pid = p.id
     s.add(BoardColumn(project_id=pid, name="A fazer", order=0))
-    done = BoardColumn(project_id=pid, name="Feito", order=1, is_done=True)
+    s.add(BoardColumn(project_id=pid, name="Fazendo", order=1))
+    done = BoardColumn(project_id=pid, name="Feito", order=2, is_done=True)
     s.add(done)
     s.commit()
     s.close()
@@ -61,7 +62,7 @@ def test_metricas_por_responsavel(temp_db):
         get_or_create_member(s, pid, "Outro")
         s.add(Task(project_id=pid, column_id=cols["Feito"].id, number=1,
                    title="A", assignee="Walter"))
-        s.add(Task(project_id=pid, column_id=cols["A fazer"].id, number=2,
+        s.add(Task(project_id=pid, column_id=cols["Fazendo"].id, number=2,
                    title="B", assignee="Walter",
                    due_date=datetime.now() - timedelta(days=1)))
         s.add(Task(project_id=pid, column_id=cols["A fazer"].id, number=3,
@@ -108,8 +109,10 @@ def test_dev_box_conta_como_desenvolvido_por_responsavel(temp_db):
         s.commit()
         stats = {st["member"].name: st for st in member_stats(s, p.id)}
         assert stats["Moises"]["total"] == 3
-        assert stats["Moises"]["done"] == 2
-        assert stats["Moises"]["pct"] == 67
+        assert stats["Moises"]["done"] == 1
+        assert stats["Moises"]["pct"] == 33
+        assert stats["Moises"]["tested"] == 1
+        assert stats["Moises"]["testedPct"] == 33
         assert stats["Moises"]["developed"] == 2
         assert stats["Moises"]["developedPct"] == 67
     finally:
@@ -117,10 +120,11 @@ def test_dev_box_conta_como_desenvolvido_por_responsavel(temp_db):
 
 
 def test_vencida_considera_fim_do_desenvolvimento(temp_db):
-    """Vencida = prazo no passado E dev ainda não concluído.
+    """Vencida = prazo no passado E dev ainda não concluído E fora do backlog.
 
     Card em Dev Box (ou depois) com dueDate vencido não conta como vencido;
-    card antes do Dev Box continua vencido.
+    card em TODO (backlog) também não — o desenvolvimento é posterior;
+    card em andamento (Doing) continua vencido.
     """
     from datetime import datetime, timedelta
     s = get_session()
@@ -146,9 +150,11 @@ def test_vencida_considera_fim_do_desenvolvimento(temp_db):
                    title="doing vencido", assignee="Dev", due_date=venc))
         s.add(Task(project_id=p.id, column_id=cols["In Test"].id, number=3,
                    title="em teste vencido", assignee="Dev", due_date=venc))
+        s.add(Task(project_id=p.id, column_id=cols["To do"].id, number=4,
+                   title="backlog vencido", assignee="Dev", due_date=venc))
         s.commit()
         stats = {st["member"].name: st for st in member_stats(s, p.id)}
-        assert stats["Dev"]["total"] == 3
+        assert stats["Dev"]["total"] == 4
         assert stats["Dev"]["overdue"] == 1
     finally:
         s.close()

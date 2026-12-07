@@ -89,7 +89,7 @@ def test_goal_progress_counts_done_total(client, project):
 
     r = client.get(f"/api/goals/{goal['id']}/progress")
     assert r.status_code == 200, r.text
-    assert r.json() == {"done": 1, "total": 2, "pct": 50}
+    assert r.json() == {"done": 1, "total": 2, "pct": 50, "tested": 1, "testedPct": 50}
 
 
 def test_goal_progress_matches_embedded_progress(client, project):
@@ -104,6 +104,8 @@ def test_goal_progress_matches_embedded_progress(client, project):
         "done": via_goal["done"],
         "total": via_goal["total"],
         "pct": via_goal["pct"],
+        "tested": via_goal["tested"],
+        "testedPct": via_goal["testedPct"],
     }
 
 
@@ -118,7 +120,7 @@ def test_goal_progress_respects_tag_filter(client, project):
     ).json()
 
     assert client.get(f"/api/goals/{goal['id']}/progress").json() == {
-        "done": 1, "total": 1, "pct": 100,
+        "done": 1, "total": 1, "pct": 100, "tested": 1, "testedPct": 100,
     }
 
 
@@ -126,7 +128,7 @@ def test_goal_progress_empty_and_404(client, project):
     pid, _cols = project
     goal = client.post(f"/api/projects/{pid}/goals", json={"name": "vazio"}).json()
     assert client.get(f"/api/goals/{goal['id']}/progress").json() == {
-        "done": 0, "total": 0, "pct": 0,
+        "done": 0, "total": 0, "pct": 0, "tested": 0, "testedPct": 0,
     }
     assert client.get("/api/goals/99999/progress").status_code == 404
 

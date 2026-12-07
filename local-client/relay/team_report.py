@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, datetime, time, timedelta
 
-from relay.dimensions import MODULES, delivered_ids
+from relay.dimensions import MODULES, delivered_ids, tested_ids, backlog_ids
 from relay.stages import primary_group
 from relay.timeutil import data_local, limites_utc
 
@@ -106,6 +106,8 @@ def compute_weekly(session, project, ref: date | None = None) -> dict:
     # `done_ids` continua sendo a conclusão formal para as métricas de fluxo
     # (o que foi concluído na semana, via `done_at`).
     entregues_ids = delivered_ids(cols, done_ids)
+    testadas_ids = tested_ids(cols, done_ids)
+    backlog = backlog_ids(cols)
     primeira_ordem = cols[0].order if cols else 0
 
     tasks = (
@@ -232,10 +234,14 @@ def compute_weekly(session, project, ref: date | None = None) -> dict:
         "cards": len(tasks),
         "done": sum(1 for t in tasks if t.column_id in entregues_ids),
         "pct": round(sum(1 for t in tasks if t.column_id in entregues_ids) / len(tasks) * 100) if tasks else 0,
+        "tested": sum(1 for t in tasks if t.column_id in testadas_ids),
+        "testedPct": round(sum(1 for t in tasks if t.column_id in testadas_ids) / len(tasks) * 100) if tasks else 0,
         "doneInWeek": len(entregues_semana),
         "legacyDone": sem_data_total,
         "open": len(abertos),
-        "overdue": sum(1 for t in abertos if t.due_date and t.due_date.date() < hoje),
+        # em TODO o desenvolvimento é posterior: backlog não gera alerta
+        "overdue": sum(1 for t in abertos if t.due_date and t.due_date.date() < hoje
+                       and t.column_id not in backlog),
         "unassigned": sum(1 for t in abertos if not t.assignee),
         "byColumn": [
             {"name": c.name, "count": sum(1 for t in tasks if t.column_id == c.id),

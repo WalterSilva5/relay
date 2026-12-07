@@ -170,12 +170,66 @@ def dev_done_ids_by_project(columns) -> dict:
     return {pid: dev_done_ids(cols) for pid, cols in por_projeto.items()}
 
 
+def backlog_ids(columns) -> set:
+    """Ids das colunas de backlog (menor order): trabalho ainda não iniciado.
+
+    Cards aqui não geram alerta de prazo (vencida): o desenvolvimento é
+    posterior. Lembretes locais (`is_local`) não passam por esse corte —
+    o prazo deles é pessoal e continua alertando.
+    """
+    ordens = [(c.order or 0) for c in columns or []]
+    if not ordens:
+        return set()
+    primeira = min(ordens)
+    return {c.id for c in columns if (c.order or 0) == primeira}
+
+
+def backlog_ids_by_project(columns) -> dict:
+    """`backlog_ids` por projeto — para telas que agregam vários projetos."""
+    por_projeto: dict = {}
+    for c in columns or []:
+        por_projeto.setdefault(c.project_id, []).append(c)
+    return {pid: backlog_ids(cols) for pid, cols in por_projeto.items()}
+
+
+# Colunas que contam como "testado" (terceiro estágio da métrica): tudo que
+# já passou pelo teste, ou seja, Verified em diante (verificação + aceite +
+# conclusão formal). Subconjunto do entregue: In Test conta como entregue,
+# mas ainda não como testado.
+TESTED_STAGE_NAMES = frozenset({
+    "verified", "verificado", "verificada",
+    "accepted", "aceito", "aceita",
+})
+
+
+def tested_ids(columns, done_ids) -> set:
+    """Ids das colunas que contam como testadas: Verified em diante.
+
+    Ponto de verdade do estágio "Testado": tudo que já passou pelo In Test
+    conta aqui, mesmo sem a conclusão formal (Done).
+    """
+    testadas = set(done_ids or ())
+    for c in columns or []:
+        if _normalizar(getattr(c, "name", "")) in TESTED_STAGE_NAMES:
+            testadas.add(c.id)
+    return testadas
+
+
+def tested_ids_by_project(columns) -> dict:
+    """`tested_ids` por projeto — para telas que agregam vários projetos."""
+    por_projeto: dict = {}
+    for c in columns or []:
+        por_projeto.setdefault(c.project_id, []).append(c)
+    return {
+        pid: tested_ids(cols, {c.id for c in cols if c.is_done})
+        for pid, cols in por_projeto.items()
+    }
+
+
 # Colunas que contam como "entregue" (vão para o % Finalizado) além da
-# conclusão formal: Dev Box (desenvolvimento concluído conta como entrega),
-# estágios de teste/aceite. Normalizado igual ao Dev Box,
+# conclusão formal: estágios de teste/aceite. Normalizado igual ao Dev Box,
 # então vale para boards em PT ou EN ("In Test", "Em teste", ...).
 DELIVERED_STAGE_NAMES = frozenset({
-    "devbox",
     "intest", "emteste", "intestes", "emtestes",
     "verified", "verificado", "verificada",
     "accepted", "aceito", "aceita",
@@ -183,11 +237,11 @@ DELIVERED_STAGE_NAMES = frozenset({
 
 
 def delivered_ids(columns, done_ids) -> set:
-    """Ids das colunas que contam como entregues: conclusão formal + Dev Box
-    (desenvolvimento concluído conta como entrega) + teste/aceite.
+    """Ids das colunas que contam como entregues: conclusão formal + teste/aceite.
 
     Ponto de verdade do "% Finalizado": tudo que já passou pelo
-    desenvolvimento conta como entrega, mesmo sem o aceite final.
+    desenvolvimento E pelo teste conta como entrega, mesmo sem o aceite final.
+    `Dev Box` NÃO entra aqui — é só desenvolvimento concluído (`developed`).
     """
     entregues = set(done_ids or ())
     for c in columns or []:
@@ -207,12 +261,15 @@ def delivered_ids_by_project(columns) -> dict:
     }
 
 
-def is_overdue(task, dev_ids, hoje=None) -> bool:
-    """Vencida = prazo no passado E desenvolvimento ainda não concluído.
+def is_overdue(task, dev_ids, hoje=None, backlog_ids=None) -> bool:
+    """Vencida = prazo no passado E desenvolvimento ainda não concluído
+    E já fora do backlog.
 
     A partir de Dev Box (inclusive) o card deixa de ser "vencido", porque o
     compromisso de desenvolvimento foi cumprido — mesmo que o aceite (Done)
-    ainda esteja pendente.
+    ainda esteja pendente. Em TODO (backlog) o desenvolvimento é posterior:
+    não gera alerta — a menos que seja lembrete local (`is_local`), cujo
+    prazo é pessoal.
     """
     from datetime import date as _date
     hoje = hoje or _date.today()
@@ -220,7 +277,13 @@ def is_overdue(task, dev_ids, hoje=None) -> bool:
     if venc is None:
         return False
     dia = venc.date() if hasattr(venc, "date") else venc
-    return dia < hoje and task.column_id not in dev_ids
+    if not (dia < hoje and task.column_id not in dev_ids):
+        return False
+    if getattr(task, "is_local", False):
+        return True
+    if backlog_ids is None:
+        return True
+    return task.column_id not in backlog_ids
 
 
 def aggregate_dimensions(tasks, done_ids, columns=None) -> dict:
@@ -228,9 +291,10 @@ def aggregate_dimensions(tasks, done_ids, columns=None) -> dict:
 
     - `modules`: somente grupos com cartões, cada um com as sub-entregas
       observadas; sem metas, contagens planejadas ou total de endpoints
-    - cada módulo traz **duas leituras de cartões**: `developed` (Dev Box ou
-      depois = desenvolvimento concluído) e `done` (entregue = Dev Box, Done
-      ou estágio de teste/aceite: In Test, Verified, Accepted)
+    - cada módulo traz **três leituras de cartões**: `developed` (Dev Box ou
+      depois = desenvolvimento concluído), `done` (entregue = Done ou
+      estágio de teste/aceite: In Test, Verified, Accepted) e `tested`
+      (testado = Verified em diante, já passou pelo In Test)
     - `sprints`, `platforms`, `process`, `other`: dimensões independentes
     - `unlabeled`: cartões sem nenhuma label de módulo (honestidade da métrica)
     """
@@ -278,17 +342,22 @@ def aggregate_dimensions(tasks, done_ids, columns=None) -> dict:
                 outras.setdefault(info["code"], set()).add(t.id)
 
     entregues_ids = delivered_ids(columns, done_ids)
+    testadas_ids = tested_ids(columns, done_ids)
 
     def _item(code: str, ids: set, rotulo: str | None = None) -> dict:
         done = sum(1 for t in tasks if t.id in ids and t.column_id in entregues_ids)
+        tested = sum(1 for t in tasks if t.id in ids and t.column_id in testadas_ids)
         developed = sum(1 for t in tasks if t.id in ids and t.column_id in desenvolvidos_ids)
         return {
             "name": code,
             "label": rotulo or code,
             "total": len(ids),
-            # `done` = entregue (Done ou teste/aceite); `developed` = dev concluído
+            # `done` = entregue (Done ou teste/aceite); `tested` = testado
+            # (Verified em diante); `developed` = dev concluído
             "done": done,
             "pct": _pct(done, len(ids)),
+            "tested": tested,
+            "testedPct": _pct(tested, len(ids)),
             "developed": developed,
             "developedPct": _pct(developed, len(ids)),
         }
@@ -362,6 +431,10 @@ def aggregate_dimensions(tasks, done_ids, columns=None) -> dict:
             "done": sum(
                 1 for t in tasks
                 if t.id not in com_modulo and t.column_id in entregues_ids
+            ),
+            "tested": sum(
+                1 for t in tasks
+                if t.id not in com_modulo and t.column_id in testadas_ids
             ),
         },
         "with_module": len(com_modulo),

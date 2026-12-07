@@ -389,25 +389,30 @@ def get_or_create_member(session, project_id: int, name: str):
 
 
 def member_stats(session, project_id: int) -> list[dict]:
-    """Métricas por responsável: total, dev concluído, entregues, % e vencidos em aberto.
+    """Métricas por responsável: total, dev concluído, entregues, testados, % e vencidos em aberto.
 
-    Duas leituras, como nos módulos: `developed` (Dev Box ou depois = dev
+    Três leituras, como nos módulos: `developed` (Dev Box ou depois = dev
     concluído) é o progresso do responsável; `done` conta os entregues
-    (Done ou estágio de teste/aceite: In Test, Verified, Accepted).
+    (Done ou estágio de teste/aceite: In Test, Verified, Accepted);
+    `tested` conta os testados (Verified em diante).
     """
     from datetime import datetime
     cols = session.query(BoardColumn).filter(
         BoardColumn.project_id == project_id).order_by(BoardColumn.order).all()
     done_ids = {c.id for c in cols if c.is_done}
     try:
-        from relay.dimensions import dev_done_column, delivered_ids
+        from relay.dimensions import backlog_ids, dev_done_column, delivered_ids, tested_ids
         coluna_dev = dev_done_column(cols)
         dev_ids = {c.id for c in cols if c.order >= coluna_dev.order} \
             if coluna_dev is not None else set(done_ids)
         entregues_ids = delivered_ids(cols, done_ids)
+        testadas_ids = tested_ids(cols, done_ids)
+        backlog = backlog_ids(cols)
     except Exception:  # noqa: BLE001
         dev_ids = set(done_ids)
         entregues_ids = set(done_ids)
+        testadas_ids = set(done_ids)
+        backlog = set()
     stats = []
     for m in project_members(session, project_id):
         base = session.query(Task).filter(
@@ -419,14 +424,19 @@ def member_stats(session, project_id: int) -> list[dict]:
         total = base.count()
         all_tasks = base.all()
         done = sum(1 for t in all_tasks if t.column_id in entregues_ids)
+        tested = sum(1 for t in all_tasks if t.column_id in testadas_ids)
         developed = sum(1 for t in all_tasks if t.column_id in dev_ids)
-        # vencida = prazo no passado e dev ainda não concluído (Dev Box em
-        # diante já cumpriu o compromisso de desenvolvimento)
+        # vencida = prazo no passado E dev ainda não concluído E já saiu do
+        # backlog (em TODO o desenvolvimento é posterior: não gera alerta).
+        # Lembrete local não passa pelo corte do backlog: o prazo é pessoal.
         overdue = sum(1 for t in all_tasks
                       if t.due_date is not None and t.due_date < datetime.now()
-                      and t.column_id not in dev_ids)
+                      and t.column_id not in dev_ids
+                      and (getattr(t, "is_local", False) or t.column_id not in backlog))
         stats.append({"member": m, "total": total, "done": done,
                       "pct": round(done / total * 100) if total else 0,
+                      "tested": tested,
+                      "testedPct": round(tested / total * 100) if total else 0,
                       "developed": developed,
                       "developedPct": round(developed / total * 100) if total else 0,
                       "overdue": overdue})

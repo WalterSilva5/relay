@@ -235,8 +235,8 @@ def test_dev_box_conta_como_desenvolvimento_concluido():
     assert config["total"] == 3
     assert config["developed"] == 2       # Dev Box + Done
     assert config["developedPct"] == 67
-    assert config["done"] == 2            # Dev Box + Done (dev concluído entrega)
-    assert config["pct"] == 67
+    assert config["done"] == 1            # só o aceito
+    assert config["pct"] == 33
 
 
 def test_sem_dev_box_cai_na_coluna_de_conclusao():
@@ -250,11 +250,47 @@ def test_sem_dev_box_cai_na_coluna_de_conclusao():
 
 
 # --------------------------------------------------------------------------
-# "Entregue" = Done + Dev Box + estágios de teste/aceite
+# "Testado" = Done + Verified/Accepted (já passou pelo In Test)
+# --------------------------------------------------------------------------
+
+def test_testado_e_verified_em_diante():
+    """Verified/Accepted/Done contam como testado; In Test e Dev Box, não."""
+    from relay.dimensions import tested_ids
+
+    cols = [
+        _Col(1, "To do", 0),
+        _Col(3, "Dev Box", 6),
+        _Col(4, "In Test", 7),
+        _Col(5, "Verified", 8),
+        _Col(6, "Accepted", 9),
+        _Col(7, "Rework", 10),
+        _Col(8, "Done", 11, done=True),
+    ]
+    assert tested_ids(cols, {8}) == {5, 6, 8}
+
+
+def test_modulo_traz_testado():
+    cols = COLS_FLUXO + [_Col(6, "Verified", 9)]
+    tasks = [
+        _tarefa(1, 4),   # In Test -> entregue, mas não testado
+        _tarefa(2, 6),   # Verified -> entregue e testado
+        _tarefa(3, 3),   # Dev Box -> só desenvolvido
+        _tarefa(4, 2),   # Dev Review
+    ]
+    d = aggregate_dimensions(tasks, done_ids={5}, columns=cols)
+    config = next(m for m in d["modules"] if m["name"] == "config")
+    assert config["total"] == 4
+    assert config["done"] == 2 and config["pct"] == 50     # entregues
+    assert config["tested"] == 1 and config["testedPct"] == 25
+    assert config["developed"] == 3 and config["developedPct"] == 75
+
+
+# --------------------------------------------------------------------------
+# "Entregue" = Done + estágios de teste/aceite (In Test, Verified, Accepted)
 # --------------------------------------------------------------------------
 
 def test_entregue_inclui_estagios_de_teste():
-    """Dev Box + In Test/Verified/Accepted contam como entregue no % Finalizado."""
+    """In Test/Verified/Accepted contam como entregue no % Finalizado."""
     from relay.dimensions import delivered_ids
 
     cols = [
@@ -266,7 +302,7 @@ def test_entregue_inclui_estagios_de_teste():
         _Col(7, "Rework", 10),
         _Col(8, "Done", 11, done=True),
     ]
-    assert delivered_ids(cols, {8}) == {3, 4, 5, 6, 8}
+    assert delivered_ids(cols, {8}) == {4, 5, 6, 8}
 
 
 def test_entregue_ignora_rework():
@@ -282,13 +318,13 @@ def test_modulo_usa_entregue_no_done():
     tasks = [
         _tarefa(1, 4),   # In Test -> entregue
         _tarefa(2, 6),   # Verified -> entregue
-        _tarefa(3, 3),   # Dev Box -> entregue (dev concluído entrega)
+        _tarefa(3, 3),   # Dev Box -> só desenvolvido
         _tarefa(4, 2),   # Dev Review
     ]
     d = aggregate_dimensions(tasks, done_ids={5}, columns=cols)
     config = next(m for m in d["modules"] if m["name"] == "config")
     assert config["total"] == 4
-    assert config["done"] == 3 and config["pct"] == 75     # entregues
+    assert config["done"] == 2 and config["pct"] == 50     # entregues
     assert config["developed"] == 3 and config["developedPct"] == 75
 
 

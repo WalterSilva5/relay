@@ -1,13 +1,18 @@
 """Consistência da regra "entregue" em todos os caminhos de progresso.
 
-Regra vigente: **entregue = Done + Dev Box + In Test/Verified/Accepted** (o card
-que passou pelo desenvolvimento já conta no % Finalizado).
+Regra vigente: **entregue = Done + In Test/Verified/Accepted** (o card que
+passou pelo desenvolvimento e entrou em teste já conta no % Finalizado).
+`Dev Box` NÃO conta como entregue — é só desenvolvimento concluído.
 `Rework` NÃO conta como entregue — é card que voltou do teste.
 
 O teste monta um board completo pela API e confere os quatro caminhos que
 expõem progresso: dimensões do projeto, métricas do workspace, goals e
 responsáveis. Também confere que os contadores de fluxo (Done formal)
 continuam separados.
+
+Terceiro estágio: **testado = Done + Verified/Accepted** (o card que já
+passou pelo In Test). Subconjunto do entregue: In Test conta como entregue,
+mas ainda não como testado.
 """
 from __future__ import annotations
 
@@ -105,14 +110,17 @@ def _modulo(dados, nome="config"):
 # --------------------------------------------------------------------------
 
 def test_dimensions_done_e_entregue_e_developed_e_dev(cenario):
-    """`done` = entregues (5 colunas); `developed` = Dev Box ou depois (6)."""
+    """`done` = entregues (4 colunas); `developed` = Dev Box ou depois (6)."""
     d = _dimensoes(cenario["client"], cenario["pid"])
 
     assert d["cards"] == 7
     assert d["developmentColumn"] == "Dev Box"
-    # entregues: Dev Box + In Test + Verified + Accepted + Done
-    assert d["done"] == 5
-    assert d["pct"] == 71
+    # entregues: In Test + Verified + Accepted + Done
+    assert d["done"] == 4
+    assert d["pct"] == 57
+    # testados: Verified + Accepted + Done (já passaram pelo In Test)
+    assert d["tested"] == 3
+    assert d["testedPct"] == 43
     # desenvolvimento concluído: Dev Box + In Test + Verified + Accepted +
     # Rework + Done (Rework é dev concluído, só não é entrega)
     assert d["developed"] == 6
@@ -120,7 +128,8 @@ def test_dimensions_done_e_entregue_e_developed_e_dev(cenario):
 
     config = _modulo(d)
     assert config["total"] == 7
-    assert config["done"] == 5 and config["pct"] == 71
+    assert config["done"] == 4 and config["pct"] == 57
+    assert config["tested"] == 3 and config["testedPct"] == 43
     assert config["developed"] == 6 and config["developedPct"] == 86
 
 
@@ -139,13 +148,17 @@ def test_projects_metrics_entrega_delivered_tasks_sem_mexer_no_done_formal(cenar
     # `doneTasks` continua sendo a conclusão formal (só Done)
     assert s["doneTasks"] == 1
     # `deliveredTasks` é a regra do % Finalizado
-    assert s["deliveredTasks"] == 5
-    assert s["deliveredPct"] == 71
+    assert s["deliveredTasks"] == 4
+    assert s["deliveredPct"] == 57
+    # `testedTasks` é o terceiro estágio: Verified em diante
+    assert s["testedTasks"] == 3
+    assert s["testedPct"] == 43
 
     proj = next(p for p in dados["perProject"] if p["projectId"] == pid)
     assert proj["totalTasks"] == 7
     assert proj["doneTasks"] == 1
-    assert proj["deliveredTasks"] == 5
+    assert proj["deliveredTasks"] == 4
+    assert proj["testedTasks"] == 3
 
 
 # --------------------------------------------------------------------------
@@ -159,12 +172,14 @@ def test_goal_progress_conta_entregues(cenario):
     r = client.get(f"/api/projects/{pid}/goals")
     assert r.status_code == 200, r.text
     goal = next(x for x in r.json() if x["id"] == g["id"])
-    assert goal["progress"] == {"total": 7, "done": 5, "pct": 71, "daysLeft": None}
+    assert goal["progress"] == {"total": 7, "done": 4, "pct": 57,
+                               "tested": 3, "testedPct": 43, "daysLeft": None}
 
     # mesmo número no endpoint de parity usado pela web
     r = client.get(f"/api/goals/{g['id']}/progress")
     assert r.status_code == 200, r.text
-    assert r.json() == {"done": 5, "total": 7, "pct": 71}
+    assert r.json() == {"done": 4, "total": 7, "pct": 57,
+                        "tested": 3, "testedPct": 43}
 
 
 # --------------------------------------------------------------------------
@@ -178,8 +193,10 @@ def test_members_entregues_e_desenvolvidos(cenario):
     dev = next(m for m in r.json() if m["name"] == "Dev")
 
     assert dev["total"] == 7
-    assert dev["done"] == 5
-    assert dev["pct"] == 71
+    assert dev["done"] == 4
+    assert dev["pct"] == 57
+    assert dev["tested"] == 3
+    assert dev["testedPct"] == 43
     assert dev["developed"] == 6
     assert dev["developedPct"] == 86
 
@@ -204,24 +221,29 @@ def test_rework_nao_conta_como_entregue(cenario):
 
     d = _dimensoes(client, pid)
     assert d["cards"] == 8
-    assert d["done"] == 5 and d["pct"] == 62
+    assert d["done"] == 4 and d["pct"] == 50
+    assert d["tested"] == 3 and d["testedPct"] == 38
     assert d["developed"] == 7 and d["developedPct"] == 88
 
     s = client.get("/api/projects/metrics").json()["summary"]
     assert s["totalTasks"] == 8
-    assert s["deliveredTasks"] == 5 and s["deliveredPct"] == 62
+    assert s["deliveredTasks"] == 4 and s["deliveredPct"] == 50
+    assert s["testedTasks"] == 3 and s["testedPct"] == 38
     # o Done formal continua 1: Rework não vira conclusão
     assert s["doneTasks"] == 1
 
     client.post(f"/api/projects/{pid}/goals", json={"name": "Entrega"})
     goal = client.get(f"/api/projects/{pid}/goals").json()[0]
-    assert goal["progress"]["done"] == 5
-    assert goal["progress"]["pct"] == 62
+    assert goal["progress"]["done"] == 4
+    assert goal["progress"]["pct"] == 50
+    assert goal["progress"]["tested"] == 3
+    assert goal["progress"]["testedPct"] == 38
 
     dev = next(m for m in client.get(f"/api/projects/{pid}/members").json()
                if m["name"] == "Dev")
     assert dev["total"] == 8
-    assert dev["done"] == 5 and dev["pct"] == 62
+    assert dev["done"] == 4 and dev["pct"] == 50
+    assert dev["tested"] == 3 and dev["testedPct"] == 38
     assert dev["developed"] == 7 and dev["developedPct"] == 88
 
 
@@ -234,17 +256,19 @@ def test_team_weekly_progresso_usa_entregue(cenario):
     d = r.json()
 
     assert d["summary"]["cards"] == 7
-    assert d["summary"]["done"] == 5
-    assert d["summary"]["pct"] == 71
-    # "em aberto" é o complemento de entregue: To do + Rework
-    assert d["summary"]["open"] == 2
+    assert d["summary"]["done"] == 4
+    assert d["summary"]["pct"] == 57
+    assert d["summary"]["tested"] == 3
+    assert d["summary"]["testedPct"] == 43
+    # "em aberto" é o complemento de entregue: To do + Dev Box + Rework
+    assert d["summary"]["open"] == 3
     # nenhum card foi movido para Done via /move, então não há conclusão de
     # fluxo no período (o `done_at` não é inventado na criação)
     assert d["summary"]["doneInWeek"] == 0
 
     dev = next(m for m in d["members"] if m["name"] == "Dev")
-    assert dev["doneTotal"] == 5
-    assert dev["open"] == 2
+    assert dev["doneTotal"] == 4
+    assert dev["open"] == 3
 
 
 def test_flow_counters_continuam_no_done_formal(cenario):
@@ -254,11 +278,15 @@ def test_flow_counters_continuam_no_done_formal(cenario):
 
     # progresso no detalhe também é entregue
     assert detalhe["summary"]["total"] == 7
-    assert detalhe["summary"]["done"] == 5
+    assert detalhe["summary"]["done"] == 4
+    assert detalhe["summary"]["tested"] == 3
     # 7d/30d continuam contando apenas os cards em Done (1, com updated_at de agora)
     assert detalhe["summary"]["last7d"] == 1
     assert detalhe["summary"]["last30d"] == 1
-    # por tipo/prioridade refletem a entrega
-    assert detalhe["byType"][0]["done"] == 5
-    assert detalhe["byPriority"][0]["done"] == 5
-    assert detalhe["byProject"][0]["done"] == 5
+    # por tipo/prioridade refletem a entrega e o teste
+    assert detalhe["byType"][0]["done"] == 4
+    assert detalhe["byType"][0]["tested"] == 3
+    assert detalhe["byPriority"][0]["done"] == 4
+    assert detalhe["byPriority"][0]["tested"] == 3
+    assert detalhe["byProject"][0]["done"] == 4
+    assert detalhe["byProject"][0]["tested"] == 3
