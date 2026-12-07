@@ -64,12 +64,11 @@ def test_export_pdf_404_para_projeto_inexistente(client):
     assert client.get("/api/projects/9999/metrics/export.pdf").status_code == 404
 
 
-def test_export_save_grava_no_workspace(client, projeto_com_tarefas, tmp_path):
-    """POST export-save: usado pelo shell Tauri (sem gerenciador de download)."""
-    import relay.db.models as m
+def test_export_save_grava_no_workspace(client, projeto_com_tarefas, tmp_path, monkeypatch):
+    """POST export-save: salva na home (ou RELAY_PDF_EXPORT_DIR) com data+hora."""
+    import re
 
-    db_path = str(m._active_db_path)
-    assert db_path.startswith(str(tmp_path))
+    monkeypatch.setenv("RELAY_PDF_EXPORT_DIR", str(tmp_path))
     r = client.post(
         f"/api/projects/{projeto_com_tarefas}/metrics/export-save",
         json={"exclude": []},
@@ -77,10 +76,19 @@ def test_export_save_grava_no_workspace(client, projeto_com_tarefas, tmp_path):
     assert r.status_code == 200, r.text
     dados = r.json()
     assert dados["ok"] is True
-    assert dados["filename"].endswith(".pdf")
+    assert re.fullmatch(r"metricas-MET-\d{4}-\d{2}-\d{2}-\d{4}\.pdf", dados["filename"]), dados["filename"]
     assert dados["path"].startswith(str(tmp_path))
     with open(dados["path"], "rb") as f:
         assert f.read().startswith(b"%PDF")
+
+    # segunda exportação no mesmo minuto não sobrescreve: ganha sufixo
+    r2 = client.post(
+        f"/api/projects/{projeto_com_tarefas}/metrics/export-save",
+        json={"exclude": []},
+    )
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["path"] != dados["path"]
+    assert r2.json()["filename"].endswith("-2.pdf")
 
 
 def test_export_save_404_para_projeto_inexistente(client):

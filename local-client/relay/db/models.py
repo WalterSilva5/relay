@@ -467,6 +467,53 @@ class TeamNote(Base):
     )
 
 
+class ProjectFollowup(Base):
+    """Acompanhamento geral do projeto gerado por IA (um por dia).
+
+    Gerado na primeira leitura do dia (aba Métricas, export do PDF) e
+    regravado ao clicar em "Atualizar acompanhamento geral". `engine`
+    diz como foi produzido: `llm`, `heuristic` (sem provedor de IA)
+    ou `empty` (sem movimento no board).
+    """
+
+    __tablename__ = "project_followups"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    date = Column(String(10), nullable=False)  # AAAA-MM-DD
+    summary = Column(Text, default="")
+    engine = Column(String(16), default="heuristic")
+    model = Column(String(255), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "date", name="uq_project_followup"),
+    )
+
+
+class ProjectFollowupNote(Base):
+    """Anotação manual do acompanhamento do dia (contexto para a IA).
+
+    Texto livre do responsável ("foco de hoje", "trava com o DBA", ...).
+    Entra no contexto da próxima geração do resumo — não dispara geração
+    sozinha: o resumo usa a nota do dia em que for gerado/atualizado.
+    """
+
+    __tablename__ = "project_followup_notes"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    date = Column(String(10), nullable=False)  # AAAA-MM-DD
+    body = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "date", name="uq_project_followup_note"),
+    )
+
+
 class TaskChecklist(Base):
     __tablename__ = "task_checklist"
 

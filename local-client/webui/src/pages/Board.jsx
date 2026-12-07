@@ -15,11 +15,13 @@ import {
   createMember,
   deleteMember,
   updateProject,
-  metricsPdfUrl,
   saveMetricsPdf,
   getMetricsDimensions,
   getMetricsStages,
   getDailyAdvance,
+  getFollowup,
+  getFollowupNote,
+  saveFollowupNote,
   getDailySummary,
   saveDailySummary,
   getLinks,
@@ -36,7 +38,7 @@ import { typeLabel, PRIORITY_LABELS } from '../colors.js'
 import Icon from '../components/Icon.jsx'
 import {
   Avatar, Badge, Button, Card, Checkbox, Chip, DataTable, Dialog, EmptyState, Field,
-  Input, PageHeader, Progress, SearchInput, SectionTitle, Select, Skeleton, Tabs, Toolbar,
+  Input, PageHeader, Progress, SearchInput, SectionTitle, Select, Skeleton, Tabs, Textarea, Toolbar,
   useToast,
 } from '../ui'
 
@@ -170,32 +172,18 @@ export default function Board() {
   const [archived, setArchived] = useState([])
   const [showArchived, setShowArchived] = useState(false)
 
-  // Exportar PDF: download via JS (navegador/Electron) ou salvamento no
-  // workspace via sidecar (Tauri/WebKitGTK não tem gerenciador de download:
-  // a navegação com attachment morre em silêncio).
+  // Exportar PDF: o sidecar gera e salva direto na home do usuário
+  // (`~/metricas-<PROJETO>-<data>-<hora>.pdf`) e a UI mostra o caminho.
+  // Caminho único para navegador, Electron e Tauri: download via WebView
+  // é imprevisível nos shells desktop, arquivo no disco sempre funciona.
   const toast = useToast()
   const [exportandoPdf, setExportandoPdf] = useState(false)
   const exportarPdf = async () => {
     if (exportandoPdf) return
     setExportandoPdf(true)
     try {
-      if ('__TAURI__' in window) {
-        const r = await saveMetricsPdf(projectId, { exclude: excludedStages })
-        toast?.({ title: `PDF salvo em ${r.path}`, tone: 'success' })
-      } else {
-        const resp = await fetch(metricsPdfUrl(projectId, excludedStages))
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-        const blob = await resp.blob()
-        const disp = resp.headers.get('content-disposition') || ''
-        const nome = (disp.match(/filename="([^"]+)"/) || [])[1] || `metricas-${projectId}.pdf`
-        const a = document.createElement('a')
-        a.href = URL.createObjectURL(blob)
-        a.download = nome
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-      }
+      const r = await saveMetricsPdf(projectId, { exclude: excludedStages })
+      toast?.({ title: `PDF salvo em ${r.path}`, tone: 'success' })
     } catch (e) {
       toast?.({ title: `Falha ao exportar PDF: ${apiError(e)}`, tone: 'danger' })
     } finally {
@@ -215,6 +203,16 @@ export default function Board() {
   const [stages, setStages] = useState(null)
   const [dailyAdvance, setDailyAdvance] = useState(null)
   const [dailyAdvanceLoading, setDailyAdvanceLoading] = useState(false)
+  // Acompanhamento geral (IA): acordeão fechado por padrão; abre (e gera
+  // o resumo do dia) só com o clique do usuário. Preferência persiste.
+  const [acompVisivel, setAcompVisivel] = useState(() => {
+    try { return localStorage.getItem(`relay.metrics.acomp.${projectId}`) === '1' } catch { return false }
+  })
+  const [followup, setFollowup] = useState(null)
+  const [followupLoading, setFollowupLoading] = useState(false)
+  // Anotação manual do dia: contexto para a próxima geração do resumo.
+  const [followupNote, setFollowupNote] = useState('')
+  const [noteSaving, setNoteSaving] = useState(false)
   // estágios (colunas) fora do cálculo das métricas — persiste por projeto
   const [excludedStages, setExcludedStages] = useState(() => {
     try {
@@ -320,6 +318,37 @@ export default function Board() {
       .catch(() => setDailyAdvance(null))
       .finally(() => setDailyAdvanceLoading(false))
   }
+  const loadFollowup = (refresh) => {
+    setFollowupLoading(true)
+    getFollowup(projectId, refresh)
+      .then(setFollowup)
+      .catch(() => setFollowup(null))
+      .finally(() => setFollowupLoading(false))
+    if (!refresh) {
+      getFollowupNote(projectId)
+        .then((n) => setFollowupNote(n?.body || ''))
+        .catch(() => {})
+    }
+  }
+  const toggleAcomp = () => {
+    setAcompVisivel((v) => {
+      try { localStorage.setItem(`relay.metrics.acomp.${projectId}`, v ? '0' : '1') } catch {}
+      if (!v && !followup && !followupLoading) loadFollowup(false)
+      return !v
+    })
+  }
+  const saveNote = async () => {
+    setNoteSaving(true)
+    try {
+      const n = await saveFollowupNote(projectId, { body: followupNote })
+      setFollowupNote(n?.body || '')
+      toast?.({ title: t('Anotação salva. Vale para a próxima geração.'), tone: 'success' })
+    } catch {
+      toast?.({ title: t('Falha ao salvar anotação.'), tone: 'danger' })
+    } finally {
+      setNoteSaving(false)
+    }
+  }
   const [daySummaries, setDaySummaries] = useState({})
   const [expandedDay, setExpandedDay] = useState(null)
   const [dayLoading, setDayLoading] = useState(null)
@@ -374,6 +403,9 @@ export default function Board() {
     loadLinks()
     loadMetrics(excludedStages)
     loadDailyAdvance(false)
+    try {
+      if (localStorage.getItem(`relay.metrics.acomp.${projectId}`) === '1') loadFollowup(false)
+    } catch { /* acomp fechado por padrão: só gera ao abrir */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, sprintFilter])
 
@@ -1085,6 +1117,68 @@ export default function Board() {
                   </span>
                 </div>
               </div>
+            </Card>
+
+            {/* Acompanhamento geral (IA) — acordeão fechado por padrão */}
+            <Card padding="sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title={acompVisivel ? t('Ocultar acompanhamento geral') : t('Mostrar acompanhamento geral')}
+                  onClick={toggleAcomp}
+                >
+                  <span aria-hidden="true">{acompVisivel ? '▾' : '▸'}</span>
+                  {t('Acompanhamento geral')}
+                </Button>
+                {followup?.engine === 'llm' && <span className="text-xs text-accent">✨ {t('gerado por IA')}</span>}
+                {followup?.engine === 'heuristic' && <span className="text-xs text-fg-muted">{t('resumo automático')}</span>}
+                {followupLoading && <span className="text-xs text-fg-muted">⏳ {t('Gerando resumo…')}</span>}
+                {followup?.date && <span className="text-xs text-fg-muted">{followup.date}</span>}
+                {acompVisivel && (
+                  <span className="ml-auto flex items-center gap-1">
+                    <Button variant="ghost" size="sm" title={t('Atualizar acompanhamento geral')} aria-label={t('Atualizar acompanhamento geral')} disabled={followupLoading} onClick={() => loadFollowup(true)}>
+                      ⟳ {t('Atualizar')}
+                    </Button>
+                  </span>
+                )}
+              </div>
+              {acompVisivel && (
+                <>
+              {followupLoading && !followup ? (
+                <p className="mt-2 text-sm text-fg-muted">{t('Gerando resumo…')}</p>
+              ) : followup?.engine === 'empty' ? (
+                <p className="mt-2 text-sm text-fg-muted">{t('Sem cards no board para acompanhar.')}</p>
+              ) : followup?.summary ? (
+                <div className={`mt-2 flex flex-col gap-1.5 text-sm ${followupLoading ? 'opacity-50' : ''}`}>
+                  {followup.summary.split('\n').filter((l) => l.trim()).map((linha, i) => (
+                    <p key={i}>{linha}</p>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-fg-muted">{t('Gerando resumo…')}</p>
+              )}
+              <div className="mt-3 border-t border-border pt-2">
+                <label htmlFor="followup-note" className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                  {t('Anotações do dia (contexto para a IA)')}
+                </label>
+                <Textarea
+                  id="followup-note"
+                  rows={2}
+                  value={followupNote}
+                  onChange={(e) => setFollowupNote(e.target.value)}
+                  placeholder={t('Ex.: foco em testar o caixa hoje; trava no DBA para a tabela X…')}
+                  className="mt-1 text-sm"
+                />
+                <div className="mt-1.5 flex items-center gap-2">
+                  <Button variant="secondary" size="sm" onClick={saveNote} disabled={noteSaving}>
+                    {noteSaving ? t('Salvando…') : t('Salvar anotação')}
+                  </Button>
+                  <span className="text-xs text-fg-muted">{t('Vale para a próxima geração do resumo.')}</span>
+                </div>
+              </div>
+                </>
+              )}
             </Card>
 
             {/* Avanço ontem → hoje (resumo por IA dos docs de daily do vault) */}

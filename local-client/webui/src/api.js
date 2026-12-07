@@ -121,6 +121,12 @@ export const getMetricsStages = (projectId, exclude) =>
   api.get(`/projects/${projectId}/metrics/stages`, { params: exclude?.length ? { exclude: exclude.join(',') } : {} }).then((r) => r.data)
 export const getDailyAdvance = (projectId, refresh) =>
   api.get(`/projects/${projectId}/metrics/daily-advance`, { params: refresh ? { refresh: 1 } : {} }).then((r) => r.data)
+export const getFollowup = (projectId, refresh) =>
+  api.get(`/projects/${projectId}/followup`, { params: refresh ? { refresh: 1 } : {} }).then((r) => r.data)
+export const getFollowupNote = (projectId, date) =>
+  api.get(`/projects/${projectId}/followup/note`, { params: date ? { date } : {} }).then((r) => r.data)
+export const saveFollowupNote = (projectId, body) =>
+  api.put(`/projects/${projectId}/followup/note`, body).then((r) => r.data)
 export const getDailySummary = (projectId, date, refresh) => {
   const params = refresh ? { date, refresh: 1 } : { date }
   return api.get(`/projects/${projectId}/metrics/daily-summary`, { params }).then((r) => r.data)

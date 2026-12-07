@@ -3336,6 +3336,81 @@ def project_metrics_daily_summary_save(project_id: int, body: DailySummarySave, 
         raise HTTPException(400, str(e))
 
 
+@app.get("/api/projects/{project_id}/followup")
+def project_followup(project_id: int, refresh: bool = False, s: Session = Depends(db)):
+    """Acompanhamento geral do dia gerado por IA (gera na primeira leitura do dia).
+
+    `?refresh=true` regrava mesmo já existindo ("Atualizar acompanhamento geral").
+    Sem provedor de IA, cai no resumo por regras (`engine: heuristic`).
+    """
+    from relay.followup import get_followup
+
+    try:
+        return get_followup(s, project_id, refresh=bool(refresh))
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+class FollowupNoteBody(BaseModel):
+    date: str | None = None  # AAAA-MM-DD (padrão: hoje)
+    body: str = ""
+
+
+def _validar_data(valor: str | None) -> str:
+    from datetime import date as _date
+    raw = (valor or "").strip() or _date.today().isoformat()
+    try:
+        _date.fromisoformat(raw)
+    except ValueError:
+        raise HTTPException(400, "Data inválida (use AAAA-MM-DD)")
+    return raw
+
+
+@app.get("/api/projects/{project_id}/followup/note")
+def get_followup_note(project_id: int, date: str | None = None, s: Session = Depends(db)):
+    """Anotação manual do dia (contexto da próxima geração do resumo)."""
+    from relay.db.models import Project, ProjectFollowupNote
+
+    if not s.query(Project).filter(Project.id == project_id).first():
+        raise HTTPException(404, f"projeto {project_id} não encontrado")
+    dia = _validar_data(date)
+    reg = s.query(ProjectFollowupNote).filter(
+        ProjectFollowupNote.project_id == project_id,
+        ProjectFollowupNote.date == dia,
+    ).first()
+    return {"projectId": project_id, "date": dia,
+            "body": reg.body if reg else "",
+            "updatedAt": reg.updated_at.isoformat() if reg and reg.updated_at else None}
+
+
+@app.put("/api/projects/{project_id}/followup/note")
+def save_followup_note(project_id: int, body: FollowupNoteBody, s: Session = Depends(db)):
+    """Salva a anotação manual do dia (vale para a próxima geração do resumo)."""
+    from datetime import datetime as _dt
+
+    from relay.db.models import Project, ProjectFollowupNote
+
+    if not s.query(Project).filter(Project.id == project_id).first():
+        raise HTTPException(404, f"projeto {project_id} não encontrado")
+    dia = _validar_data(body.date)
+    reg = s.query(ProjectFollowupNote).filter(
+        ProjectFollowupNote.project_id == project_id,
+        ProjectFollowupNote.date == dia,
+    ).first()
+    agora = _dt.utcnow()
+    if reg is None:
+        reg = ProjectFollowupNote(project_id=project_id, date=dia, body=body.body or "",
+                                  created_at=agora, updated_at=agora)
+        s.add(reg)
+    else:
+        reg.body = body.body or ""
+        reg.updated_at = agora
+    s.commit()
+    s.refresh(reg)
+    return {"projectId": project_id, "date": dia, "body": reg.body or "",
+            "updatedAt": reg.updated_at.isoformat() if reg.updated_at else None}
+
+
 def _parse_exclude(raw: str | None) -> set[int]:
     """`?exclude=1,2` -> {1, 2} (ids de coluna fora do cálculo; resto ignorado)."""
     saidos: set[int] = set()
@@ -3491,15 +3566,18 @@ class MetricsExportSaveBody(BaseModel):
 
 @app.post("/api/projects/{project_id}/metrics/export-save")
 def export_project_metrics_pdf_save(project_id: int, body: MetricsExportSaveBody, s: Session = Depends(db)):
-    """Salva o PDF de métricas na pasta `exports/` do workspace e devolve o caminho.
+    """Gera o PDF e salva na home do usuário; devolve o caminho.
 
-    Para shells desktop sem gerenciador de download (ex. Tauri/WebKitGTK,
-    onde a navegação com `Content-Disposition: attachment` morre em silêncio):
-    a UI chama este endpoint e mostra o caminho salvo num toast.
+    Nome: `metricas-<PROJETO>-<AAAA-MM-DD>-<HHMM>.pdf` (sufixo `-2`, `-3`…
+    se já existir). Comportamento único para navegador, Electron e Tauri:
+    download via WebView é imprevisível nos shells desktop, arquivo salvo
+    no disco sempre funciona. `RELAY_PDF_EXPORT_DIR` sobrescreve o destino
+    (usado nos testes).
     """
     import os
+    from pathlib import Path
 
-    from relay.metrics_pdf import build_metrics_pdf, metrics_pdf_filename
+    from relay.metrics_pdf import build_metrics_pdf
 
     project = s.query(Project).filter(Project.id == project_id).first()
     if not project:
@@ -3508,14 +3586,21 @@ def export_project_metrics_pdf_save(project_id: int, body: MetricsExportSaveBody
         pdf = build_metrics_pdf(s, project, exclude_ids=set(body.exclude or ()))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(500, f"failed to build PDF: {e}")
-    db_path = s.get_bind().url.database
-    dest_dir = os.path.join(os.path.dirname(os.path.abspath(db_path)), "exports")
+    dest_dir = os.environ.get("RELAY_PDF_EXPORT_DIR") or str(Path.home())
     os.makedirs(dest_dir, exist_ok=True)
-    filename = metrics_pdf_filename(project)
-    dest = os.path.join(dest_dir, filename)
+    base = (
+        f"metricas-{project.key}-{datetime.now().strftime('%Y-%m-%d-%H%M')}"
+        .replace(" ", "-")
+    )
+    dest = os.path.join(dest_dir, base + ".pdf")
+    n = 2
+    while os.path.exists(dest):
+        dest = os.path.join(dest_dir, f"{base}-{n}.pdf")
+        n += 1
     with open(dest, "wb") as f:
         f.write(pdf)
-    return {"ok": True, "path": dest, "filename": filename, "bytes": len(pdf)}
+    return {"ok": True, "path": dest, "filename": os.path.basename(dest),
+            "bytes": len(pdf)}
 
 
 @app.get("/api/projects/{project_id}/daily/export")
