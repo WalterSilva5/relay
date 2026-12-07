@@ -53,7 +53,7 @@ export default function Metricas() {
   const s = metrics?.summary || {}
   const cards = [
     { lbl: t('Total'), val: s.totalTasks ?? '—', ico: 'clipboard', tone: 'accent' },
-    { lbl: t('Entregues'), val: (s.deliveredTasks ?? s.doneTasks) ?? '—', ico: 'check', tone: 'success' },
+    { lbl: t('Em teste'), val: (s.deliveredTasks ?? s.doneTasks) ?? '—', ico: 'check', tone: 'success' },
     { lbl: t('Testados'), val: s.testedTasks ?? '—', ico: 'check', tone: 'success' },
     { lbl: t('Concluídas (Done)'), val: s.doneTasks ?? '—', ico: 'check', tone: 'success' },
     { lbl: t('Concluídas 7d'), val: s.completedLast7d ?? '—', ico: 'calendar', tone: 'accent' },
@@ -153,7 +153,7 @@ export default function Metricas() {
                 },
                 {
                   key: 'delivered',
-                  header: t('Entregues'),
+                  header: t('Em teste'),
                   align: 'right',
                   render: (p) => (
                     <span className="tabular-nums">{p.deliveredTasks ?? p.doneTasks}/{p.totalTasks}</span>

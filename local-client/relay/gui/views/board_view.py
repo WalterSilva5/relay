@@ -1860,7 +1860,7 @@ class BoardMetricsAccordion(QFrame):
             barra.setStyleSheet(f"QProgressBar {{ background: {t.bg_badge}; }} QProgressBar::chunk {{ background: {t.accent if dev_pct==100 else '#4f46e5'}; }}")
             prog_row.addWidget(barra, 1)
             entr_lbl = QLabel(_t("Finalizado"))
-            entr_lbl.setToolTip(_t("Cards entregues: concluídos e em teste/aceite"))
+            entr_lbl.setToolTip(_t("Cards em teste: chegaram no In Test (ou além), mesmo sem o Done"))
             entr_lbl.setStyleSheet(f"color: {t.text_muted}; font-size: 11px; font-weight: 600; border: none;")
             prog_row.addWidget(entr_lbl)
             barra2 = QProgressBar()

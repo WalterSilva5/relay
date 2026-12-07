@@ -67,7 +67,7 @@ def test_contexto_traz_board_atrasos_modulos_e_dailies(projeto_com_dados):
     assert texto.startswith("## Projeto — MIG · Migração")
     # board
     assert "Board: 3 cards" in texto          # a tarefa local não entra
-    assert "1 concluídos (33%)" in texto
+    assert "1 em teste (33%)" in texto
     assert "2 em aberto" in texto
     # em andamento com sinal de tempo parado
     assert "MIG-1" in texto and "parado há 5d" in texto

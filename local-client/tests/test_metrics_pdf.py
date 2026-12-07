@@ -64,6 +64,29 @@ def test_export_pdf_404_para_projeto_inexistente(client):
     assert client.get("/api/projects/9999/metrics/export.pdf").status_code == 404
 
 
+def test_export_save_grava_no_workspace(client, projeto_com_tarefas, tmp_path):
+    """POST export-save: usado pelo shell Tauri (sem gerenciador de download)."""
+    import relay.db.models as m
+
+    db_path = str(m._active_db_path)
+    assert db_path.startswith(str(tmp_path))
+    r = client.post(
+        f"/api/projects/{projeto_com_tarefas}/metrics/export-save",
+        json={"exclude": []},
+    )
+    assert r.status_code == 200, r.text
+    dados = r.json()
+    assert dados["ok"] is True
+    assert dados["filename"].endswith(".pdf")
+    assert dados["path"].startswith(str(tmp_path))
+    with open(dados["path"], "rb") as f:
+        assert f.read().startswith(b"%PDF")
+
+
+def test_export_save_404_para_projeto_inexistente(client):
+    assert client.post("/api/projects/9999/metrics/export-save", json={}).status_code == 404
+
+
 def test_pdf_tem_conteudo_esperado(client, projeto_com_tarefas):
     from relay.db.models import get_session, Project
     from relay.metrics_pdf import build_metrics_pdf, collect_metrics

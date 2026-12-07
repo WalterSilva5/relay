@@ -243,7 +243,7 @@ def search_knowledge_base(query: str) -> str:
 
 @tool
 def get_project_metrics() -> str:
-    """Métricas rápidas do workspace por projeto: total de tarefas, entregues e
+    """Métricas rápidas do workspace por projeto: total de tarefas, em teste e
     em aberto. Use para relatórios, priorização e visão geral do progresso."""
     s = get_session()
     try:
@@ -263,7 +263,7 @@ def get_project_metrics() -> str:
             testadas = tested_ids(cols, {c.id for c in cols if c.is_done})
             done = sum(1 for t in tasks if t.column_id in entregues)
             tested = sum(1 for t in tasks if t.column_id in testadas)
-            out.append(f"{p.key} — {p.name}: {len(tasks)} tarefas, {done} entregues, "
+            out.append(f"{p.key} — {p.name}: {len(tasks)} tarefas, {done} em teste, "
                        f"{tested} testadas, {len(tasks) - done} em aberto")
         return "\n".join(out)
     finally:

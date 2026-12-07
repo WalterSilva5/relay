@@ -206,7 +206,7 @@ class MetricsView(QWidget):
             cards_row = QHBoxLayout(cards_widget)
             cards_row.setContentsMargins(0, 0, 0, 0)
             cards_row.setSpacing(8)
-            cards_row.addWidget(MetricCard(_t("Total de Tarefas"), total, _t("{done} entregues").format(done=done)))
+            cards_row.addWidget(MetricCard(_t("Total de Tarefas"), total, _t("{done} em teste").format(done=done)))
             cards_row.addWidget(MetricCard(_t("Últimos 7 dias"), last_7d, _t("tarefas concluídas")))
             cards_row.addWidget(
                 MetricCard(_t("Lead Time Médio"), fmt_hours(avg_lead), _t("criação -> conclusão"))

@@ -39,7 +39,7 @@ def _sugestao_servico(servico: dict, entregues: int) -> str:
     if servico.get("prs"):
         partes.append("PRs citados: " + ", ".join(f"#{p}" for p in sorted(servico["prs"])))
     if entregues:
-        partes.append(f"Entregou {entregues} card(s)")
+        partes.append(f"Levou {entregues} card(s) para teste")
     return " · ".join(partes)
 
 
@@ -376,7 +376,7 @@ def render_markdown(dados: dict, anonimizado: bool = False) -> str:
     # ---------- 3. carga ----------
     out.append("## 3. Distribuição de carga (fim do período)")
     out.append("")
-    out.append("| Membro | Cards | Em aberto | Backlog | Entregues | Atrasados |")
+    out.append("| Membro | Cards | Em aberto | Backlog | Em teste | Atrasados |")
     out.append("|---|---:|---:|---:|---:|---:|")
     for i, m in enumerate(dados["members"]):
         out.append(

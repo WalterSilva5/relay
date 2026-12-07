@@ -3485,6 +3485,39 @@ def export_project_metrics_pdf(project_id: int, exclude: str | None = None, s: S
     )
 
 
+class MetricsExportSaveBody(BaseModel):
+    exclude: list[int] = []
+
+
+@app.post("/api/projects/{project_id}/metrics/export-save")
+def export_project_metrics_pdf_save(project_id: int, body: MetricsExportSaveBody, s: Session = Depends(db)):
+    """Salva o PDF de métricas na pasta `exports/` do workspace e devolve o caminho.
+
+    Para shells desktop sem gerenciador de download (ex. Tauri/WebKitGTK,
+    onde a navegação com `Content-Disposition: attachment` morre em silêncio):
+    a UI chama este endpoint e mostra o caminho salvo num toast.
+    """
+    import os
+
+    from relay.metrics_pdf import build_metrics_pdf, metrics_pdf_filename
+
+    project = s.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    try:
+        pdf = build_metrics_pdf(s, project, exclude_ids=set(body.exclude or ()))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(500, f"failed to build PDF: {e}")
+    db_path = s.get_bind().url.database
+    dest_dir = os.path.join(os.path.dirname(os.path.abspath(db_path)), "exports")
+    os.makedirs(dest_dir, exist_ok=True)
+    filename = metrics_pdf_filename(project)
+    dest = os.path.join(dest_dir, filename)
+    with open(dest, "wb") as f:
+        f.write(pdf)
+    return {"ok": True, "path": dest, "filename": filename, "bytes": len(pdf)}
+
+
 @app.get("/api/projects/{project_id}/daily/export")
 def export_project_daily(project_id: int, date: Optional[str] = None, s: Session = Depends(db)):
     """Monta o markdown do dia no formato do vault (`DD-MM-YYYY - Daily - tema.md`)."""

@@ -91,7 +91,7 @@ class ProjectCard(QFrame):
         stats_row = QHBoxLayout()
         stats_row.setSpacing(8)
 
-        stats_lbl = QLabel(_t("{done}/{total} tarefas entregues").format(done=done, total=total))
+        stats_lbl = QLabel(_t("{done}/{total} tarefas em teste").format(done=done, total=total))
         stats_lbl.setStyleSheet(f"color: {t.text_muted}; font-size: 11px; border: none;")
         stats_row.addWidget(stats_lbl)
 

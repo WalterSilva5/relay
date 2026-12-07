@@ -60,7 +60,7 @@ export default function Dashboard() {
   const pct = s.deliveredPct ?? (total ? Math.round((entregues / total) * 100) : 0)
   const cards = [
     { lbl: t('Tarefas'), val: total, ico: 'clipboard', tone: 'accent' },
-    { lbl: t('Entregues'), val: entregues, ico: 'check', tone: 'success', delta: { value: `${pct}%`, tone: 'success' } },
+    { lbl: t('Em teste'), val: entregues, ico: 'check', tone: 'success', delta: { value: `${pct}%`, tone: 'success' } },
     { lbl: t('Lead time (h)'), val: s.avgLeadTimeHours != null ? Math.round(s.avgLeadTimeHours) : '—', ico: 'activity', tone: 'accent' },
     { lbl: t('Cycle time (h)'), val: s.avgCycleTimeHours != null ? Math.round(s.avgCycleTimeHours) : '—', ico: 'activity', tone: 'accent' },
   ]

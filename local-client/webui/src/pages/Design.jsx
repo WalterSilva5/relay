@@ -92,7 +92,7 @@ export default function Design() {
         <SectionTitle>Indicadores</SectionTitle>
         <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Tarefas" value={349} icon={<Icon name="clipboard" size={18} />} />
-          <StatCard label="Entregues" value={234} icon={<Icon name="check" size={18} />} delta={{ value: '67%', tone: 'success' }} />
+          <StatCard label="Em teste" value={234} icon={<Icon name="check" size={18} />} delta={{ value: '67%', tone: 'success' }} />
           <StatCard label="Lead time (h)" value={187} icon={<Icon name="activity" size={18} />} />
           <StatCard label="Atenção" value={12} icon={<Icon name="activity" size={18} />} tone="warning" hint="paradas há 14 dias" />
         </div>

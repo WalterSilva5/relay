@@ -1,11 +1,17 @@
-# Métricas — regra "entregue" no % Finalizado (e estágio "testado")
+# Métricas — regra "em teste" no % Finalizado (e estágio "testado")
 
 Documento de referência da regra aplicada no commit `7d2a51a` e da auditoria de
 consistência feita depois dela. Vale para a API, a GUI PySide e a webui.
 
+> Nota (dez/2026): o rótulo visível do estágio mudou de **"Entregue"** para
+> **"Em teste"** (o card ali ainda está em teste/validação, não entregue de
+> fato). Chaves de API (`deliveredTasks`, `done`), `delivered_ids` e nomes de
+> teste foram mantidos — só os textos visíveis mudaram. As tabelas históricas
+> abaixo usam o termo da época ("entregue").
+
 ## As regras
 
-**Entregue = coluna de conclusão formal (`is_done`) + estágios de teste/aceite.**
+**Em teste = coluna de conclusão formal (`is_done`) + estágios de teste/aceite.**
 
 Um card que já passou pelo desenvolvimento e entrou em teste conta no
 `% Finalizado`, mesmo que o aceite final (`Done`) ainda não tenha acontecido.
@@ -15,13 +21,13 @@ projeto `delivered_ids_by_project`).
 **Testado = Verified em diante** (verificação + aceite + conclusão formal).
 
 Terceiro estágio da métrica: o card que já passou pelo In Test. Subconjunto
-do entregue — In Test conta como entregue, mas ainda não como testado.
+do em teste — In Test conta como em teste, mas ainda não como testado.
 O ponto de verdade é `relay/dimensions.py::tested_ids` (e o agregado
 `tested_ids_by_project`).
 
 ### Colunas que contam
 
-| Origem | Entregue | Testado |
+| Origem | Em teste | Testado |
 |---|---|---|
 | Conclusão formal (`is_done = true`, ex. `Done`/`Feito`) | sim | sim |
 | `Dev Box` | — (só desenvolvimento concluído) | — |
@@ -39,7 +45,7 @@ Há duas leituras de progresso, sempre separadas:
 - **`developed`** — card em `Dev Box` ou em qualquer coluna depois dela
   (desenvolvimento concluído). Sem `Dev Box` no board, cai na coluna de
   conclusão formal.
-- **`done`** — entregue pela regra acima (`Done` + teste/aceite).
+- **`done`** — em teste pela regra acima (`Done` + teste/aceite).
 
 ## Antes × depois no workspace real
 

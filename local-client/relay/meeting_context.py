@@ -86,7 +86,7 @@ def project_context(session, project_id: int, limits: dict | None = None) -> str
 
     linhas = [f"## Projeto — {projeto.key} · {projeto.name}"]
     linhas.append(
-        f"- Board: {len(tasks)} cards · {concluidos} concluídos ({pct}%) · "
+        f"- Board: {len(tasks)} cards · {concluidos} em teste ({pct}%) · "
         f"{testados} testados · "
         f"{len(abertos)} em aberto · {sum(1 for t in abertos if not t.assignee)} sem responsável"
     )

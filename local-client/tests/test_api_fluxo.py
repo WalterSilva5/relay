@@ -182,14 +182,16 @@ def test_goals_crud_e_progresso(temp_db):
         "name": "Entregar tudo", "sprintId": sprint_id})
     assert r.status_code == 200, r.text
     gid = r.json()["id"]
-    assert r.json()["progress"] == {"total": 2, "done": 1, "pct": 50, "daysLeft": None}
+    assert r.json()["progress"] == {"total": 2, "done": 1, "pct": 50,
+                                      "tested": 1, "testedPct": 50, "daysLeft": None}
 
     r = c.get(f"/api/projects/{pid}/goals")
     assert r.status_code == 200 and len(r.json()) == 1
 
     r = c.patch(f"/api/goals/{gid}", json={"name": "Novo nome", "tag": "onda-1"})
     assert r.status_code == 200 and r.json()["name"] == "Novo nome"
-    assert r.json()["progress"] == {"total": 0, "done": 0, "pct": 0, "daysLeft": None}
+    assert r.json()["progress"] == {"total": 0, "done": 0, "pct": 0,
+                                      "tested": 0, "testedPct": 0, "daysLeft": None}
 
     r = c.delete(f"/api/goals/{gid}")
     assert r.status_code == 200

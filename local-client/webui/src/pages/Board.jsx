@@ -16,6 +16,7 @@ import {
   deleteMember,
   updateProject,
   metricsPdfUrl,
+  saveMetricsPdf,
   getMetricsDimensions,
   getMetricsStages,
   getDailyAdvance,
@@ -36,6 +37,7 @@ import Icon from '../components/Icon.jsx'
 import {
   Avatar, Badge, Button, Card, Checkbox, Chip, DataTable, Dialog, EmptyState, Field,
   Input, PageHeader, Progress, SearchInput, SectionTitle, Select, Skeleton, Tabs, Toolbar,
+  useToast,
 } from '../ui'
 
 const SPRINT_STATUS_LABELS = {
@@ -167,6 +169,39 @@ export default function Board() {
   // Arquivados
   const [archived, setArchived] = useState([])
   const [showArchived, setShowArchived] = useState(false)
+
+  // Exportar PDF: download via JS (navegador/Electron) ou salvamento no
+  // workspace via sidecar (Tauri/WebKitGTK não tem gerenciador de download:
+  // a navegação com attachment morre em silêncio).
+  const toast = useToast()
+  const [exportandoPdf, setExportandoPdf] = useState(false)
+  const exportarPdf = async () => {
+    if (exportandoPdf) return
+    setExportandoPdf(true)
+    try {
+      if ('__TAURI__' in window) {
+        const r = await saveMetricsPdf(projectId, { exclude: excludedStages })
+        toast?.({ title: `PDF salvo em ${r.path}`, tone: 'success' })
+      } else {
+        const resp = await fetch(metricsPdfUrl(projectId, excludedStages))
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+        const blob = await resp.blob()
+        const disp = resp.headers.get('content-disposition') || ''
+        const nome = (disp.match(/filename="([^"]+)"/) || [])[1] || `metricas-${projectId}.pdf`
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = nome
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+      }
+    } catch (e) {
+      toast?.({ title: `Falha ao exportar PDF: ${apiError(e)}`, tone: 'danger' })
+    } finally {
+      setExportandoPdf(false)
+    }
+  }
 
   // Renderização inicial do kanban: colunas com dezenas de cards (ex.: 90)
   // montavam centenas de Selects de uma vez e travavam a janela em máquinas
@@ -477,7 +512,7 @@ export default function Board() {
   // SEMPRE no escopo do projeto inteiro (boardFull, sem filtro de sprint):
   // o kanban filtra por sprint, mas a métrica é do projeto — igual à API/PDF.
   const mCols = boardFull ? [...boardFull.columns].sort((a, b) => a.order - b.order) : cols
-  // Entregue = conclusão formal + estágios de teste/aceite (mesma regra do backend).
+  // Em teste = conclusão formal + estágios de teste/aceite (mesma regra do backend).
   // Dev Box NÃO entra aqui: é só desenvolvimento concluído.
   const DELIVERED_STAGES = new Set(['intest', 'emteste', 'intestes', 'emtestes',
     'verified', 'verificado', 'verificada', 'accepted', 'aceito', 'aceita'])
@@ -1005,8 +1040,8 @@ export default function Board() {
                       onCheckedChange={(v) => updateProject(projectId, { hideAssignee: !!v }).then(load)}
                     />
                   </div>
-                  <Button as="a" href={metricsPdfUrl(projectId, excludedStages)} target="_blank" rel="noreferrer" variant="secondary" size="sm" title={t('Exportar as métricas em PDF')}>
-                    ⬇ {t('Exportar PDF')}
+                  <Button onClick={exportarPdf} disabled={exportandoPdf} variant="secondary" size="sm" title={t('Exportar as métricas em PDF')}>
+                    ⬇ {exportandoPdf ? t('Gerando…') : t('Exportar PDF')}
                   </Button>
                 </div>
               </div>
@@ -1017,9 +1052,9 @@ export default function Board() {
                   <Progress value={devPct} tone={devPct === 100 ? 'success' : 'accent'} className="min-w-0 flex-1" label={t('Desenvolvimento concluído')} />
                   <span className="w-24 shrink-0 text-right text-sm font-semibold tabular-nums">{devPct}% ({developedTasks}/{tasksMetric.length})</span>
                 </div>
-                <div className="flex items-center gap-2" title={t('Cards entregues: concluídos e em teste/aceite')}>
-                  <span className="w-40 shrink-0 text-xs font-semibold text-fg-muted">{t('Entregue')}</span>
-                  <Progress value={pct} tone={pct === 100 ? 'success' : 'warning'} className="min-w-0 flex-1" label={t('Entregue')} />
+                <div className="flex items-center gap-2" title={t('Cards em teste: chegaram no In Test (ou além), mesmo sem o Done')}>
+                  <span className="w-40 shrink-0 text-xs font-semibold text-fg-muted">{t('Em teste')}</span>
+                  <Progress value={pct} tone={pct === 100 ? 'success' : 'warning'} className="min-w-0 flex-1" label={t('Em teste')} />
                   <span className="w-24 shrink-0 text-right text-sm font-semibold tabular-nums">{pct}% ({doneTasks}/{tasksMetric.length})</span>
                 </div>
                 <div className="flex items-center gap-2" title={t('Cards testados: já passaram pelo In Test (Verified em diante)')}>
@@ -1362,7 +1397,7 @@ export default function Board() {
                   <div className="flex justify-between gap-2"><span className="text-fg-muted" title={t('Em andamento há 3+ dias sem atualização (fora do backlog)')}>{t('Paradas 3d+')}</span><span className={`font-bold ${parados.length?'text-warning':''}`}>{parados.length}</span></div>
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Sem responsável')}</span><span className="font-bold">{unassignedTot} ({unassignedPct}%)</span></div>
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Desenvolvimento concluído')}</span><span className="font-bold text-accent">{developedTasks}/{tasksMetric.length} ({devPct}%)</span></div>
-                  <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Entregue')}</span><span className="font-bold text-accent">{doneTasks}/{tasksMetric.length} ({pct}%)</span></div>
+                  <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Em teste')}</span><span className="font-bold text-accent">{doneTasks}/{tasksMetric.length} ({pct}%)</span></div>
                   <div className="flex justify-between gap-2"><span className="text-fg-muted">{t('Testado')}</span><span className="font-bold text-accent">{testedTasks}/{tasksMetric.length} ({testedPct}%)</span></div>
                   {localTasks > 0 && (
                     <p className="pt-0.5 text-xs text-fg-muted" title={t('Lembretes locais não entram no progresso, mas contam no alerta de prazo')}>
@@ -1391,8 +1426,8 @@ export default function Board() {
                   <span className="w-24 shrink-0 text-right text-xs text-fg-muted tabular-nums">{developedTasks}/{tasksMetric.length} · {devPct}%</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-40 shrink-0 text-xs">{t('Entregue')}</span>
-                  <Progress value={pct} tone={pct===100?'success':'warning'} className="min-w-0 flex-1" label={t('Entregue')} />
+                  <span className="w-40 shrink-0 text-xs">{t('Em teste')}</span>
+                  <Progress value={pct} tone={pct===100?'success':'warning'} className="min-w-0 flex-1" label={t('Em teste')} />
                   <span className="w-24 shrink-0 text-right text-xs text-fg-muted tabular-nums">{doneTasks}/{tasksMetric.length} · {pct}%</span>
                 </div>
                 <div className="flex items-center gap-2">
