@@ -103,9 +103,13 @@ export default function Sidebar({ rail, onToggleRail, onNavigate, children }) {
     >
       {/* marca + recolher */}
       <div className={`flex items-center gap-2.5 pb-3 pt-4 ${rail ? 'justify-center px-2' : 'px-4'}`}>
-        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-accent-contrast shadow-sm">
-          <Icon name="layers" size={17} strokeWidth={1.9} />
-        </span>
+        <img
+          src="/icon-192.png"
+          alt="Relay"
+          width={32}
+          height={32}
+          className="size-8 shrink-0 rounded-md bg-white object-cover shadow-sm"
+        />
         {!rail && (
           <span className="min-w-0 flex-1">
             <span className="block text-md font-semibold leading-tight tracking-tight text-fg">Relay</span>
