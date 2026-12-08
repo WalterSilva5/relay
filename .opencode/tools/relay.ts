@@ -186,18 +186,22 @@ export const updateTask = tool({
 export const moveTask = tool({
   description:
     "Move uma tarefa para outra coluna do board. " +
-    "Use esta ferramenta para avançar tarefas no fluxo (ex: de 'Fazendo' para 'Revisão').",
+    "O motivo (`note`) é obrigatório: fica registrado como comentário MOVE no card. " +
+    "Não existe movimento em massa — cada card precisa do seu próprio motivo.",
   args: {
     idOrCode: tool.schema
       .string()
       .describe("Código da tarefa (ex: RELAY-10) ou ID numérico"),
     columnId: tool.schema.number().describe("ID da coluna de destino"),
+    note: tool.schema
+      .string()
+      .describe("Motivação do movimento (mín. 3 caracteres). Vira comentário no histórico do card."),
   },
   async execute(args) {
-    const { idOrCode, columnId } = args;
+    const { idOrCode, columnId, note } = args;
     return api(`/tasks/${idOrCode}/move`, {
       method: "POST",
-      body: { columnId },
+      body: { columnId, note },
     });
   },
 });

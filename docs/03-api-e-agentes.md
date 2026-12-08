@@ -94,7 +94,7 @@ POST   /api/tasks                              # { projectId, title, objective?,
 POST   /api/tasks/bulk                         # decompose: { projectId, items[] }  (Idempotency-Key)
 GET    /api/tasks/:idOrCode                    # accepts "RELAY-4"
 GET    /api/tasks/:idOrCode/flow               # { task, progress, nodes, edges }; ?format=mermaid → { mermaid }
-POST   /api/tasks/:idOrCode/move               # { columnId } → changes status/column
+POST   /api/tasks/:idOrCode/move               # { columnId, note } → changes status/column (note obrigatório: vira comentário MOVE)
 POST   /api/tasks/:idOrCode/dependencies       # { blockerCode } (validates DAG; rejects cycle)
 DELETE /api/tasks/:idOrCode/dependencies/:depId
 
@@ -199,8 +199,10 @@ dependencies and the current column. Use `?format=mermaid` to receive `{ "mermai
 
 ```bash
 # columns come from the board: GET /api/projects/:id/board → columns[].id
+# `note` é obrigatório: fica como comentário MOVE no card (motivo do movimento).
 curl -X POST http://localhost:5099/api/tasks/RELAY-5/move -H "x-api-key: $KEY" \
-  -H 'Content-Type: application/json' -d '{"columnId":10}'   # → Done
+  -H 'Content-Type: application/json' \
+  -d '{"columnId":10,"note":"critérios de aceite verificados; PR aprovado"}'   # → Done
 ```
 
 When `RELAY-5` is completed, its dependents (`RELAY-6`, `RELAY-7`) move from

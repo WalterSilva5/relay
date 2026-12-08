@@ -271,6 +271,34 @@ def test_team_weekly_progresso_usa_entregue(cenario):
     assert dev["open"] == 3
 
 
+def test_weekly_com_prazo_no_backlog_nao_quebra(cenario):
+    """Regressão: card com prazo no backlog + membro com cards.
+
+    O `backlog` do resumo (set de colunas) e o `backlog` por membro (int)
+    já colidiram uma vez: com due_date, o `and` avaliava `not in <int>` e
+    o /team/weekly dava 500. Backlog com prazo não conta como vencido.
+    """
+    from datetime import datetime, timedelta
+
+    client, pid = cenario["client"], cenario["pid"]
+    cols = client.get(f"/api/projects/{pid}/columns").json()
+    backlog_id = min(cols, key=lambda c: c["order"])["id"]
+    passado = (datetime.utcnow() - timedelta(days=2)).isoformat()
+    r = client.post("/api/tasks", json={
+        "projectId": pid, "columnId": backlog_id,
+        "title": "backlog vencido", "assignee": "Dev", "dueDate": passado,
+    })
+    assert r.status_code == 200, r.text
+
+    r = client.get(f"/api/projects/{pid}/team/weekly")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["summary"]["cards"] == 8
+    assert d["summary"]["overdue"] == 0
+    dev = next(m for m in d["members"] if m["name"] == "Dev")
+    assert dev["overdue"] == 0
+
+
 def test_flow_counters_continuam_no_done_formal(cenario):
     """Fluxo (done at 7 days/30 days) não muda: só o Done formal conta."""
     client = cenario["client"]

@@ -56,7 +56,7 @@ def projeto(client):
     }).json()
 
     for code in (a1["code"], a2["code"]):
-        assert client.post(f"/api/tasks/{code}/move", json={"columnId": cols["Done"]}).status_code == 200
+        assert client.post(f"/api/tasks/{code}/move", json={"columnId": cols["Done"], "note": "movimento de teste"}).status_code == 200
 
     # move uma entrega para a semana passada
     from relay.db.models import Task, get_session

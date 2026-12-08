@@ -15,6 +15,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+# Identificador do build (servidor + web UI). A UI compara com o próprio
+# valor embutido e avisa para recarregar quando o servidor é atualizado
+# (a janela do desktop não recarrega sozinha ao reabrir).
+BUILD_ID = "20261207-08"
+
 from relay.db.models import (
     ActivityLog,
     BoardColumn,
@@ -66,6 +71,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Diagnóstico: registra toda resposta de erro da API no log do sidecar
+# (stdout → ~/.config/Relay/tauri-sidecar.log). Sem isso, um 405/404 vindo da
+# janela é invisível — foi o que tornou o "Method Not Allowed" do export PDF
+# impossível de localizar. Nada de dados sensíveis: só método, rota e status.
+@app.middleware("http")
+async def _log_erros_api(request, call_next):
+    resposta = await call_next(request)
+    if resposta.status_code >= 400 and request.url.path.startswith("/api"):
+        print(
+            f"[api-erro] {request.method} {request.url.path} -> {resposta.status_code}",
+            flush=True,
+        )
+    return resposta
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +154,10 @@ class TaskUpdate(BaseModel):
 
 class MoveBody(BaseModel):
     columnId: int
+    # Motivação do movimento: obrigatória. Vira comentário (type MOVE) e entra
+    # no activity_log — sem isso o card não muda de coluna. Impede movimento
+    # em massa sem justificativa e deixa o histórico auditável.
+    note: Optional[str] = None
 
 
 class SprintCreate(BaseModel):
@@ -240,7 +264,7 @@ def _link_dict(l: ProjectLink) -> dict:
     return {"id": l.id, "projectId": l.project_id, "title": l.title, "url": l.url, "sortOrder": l.sort_order, "createdAt": l.created_at.isoformat() if l.created_at else None}
 
 
-DAILY_KINDS = ("WORK", "BLOCKER", "DECISION", "NOTE")
+DAILY_KINDS = ("WORK", "BLOCKER", "DECISION", "NOTE", "TEAM")
 DAILY_SECTIONS = ("INTRO", "ITEMS", "SPRINT", "PENDING", "OTHER")
 
 
@@ -844,7 +868,7 @@ def _log(s: Session, entity_type: str, entity_id: int, action: str, detail: str 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "build": BUILD_ID}
 
 
 # ---------------------------------------------------------------------------
@@ -1690,6 +1714,12 @@ def apply_column_template(project_id: int, s: Session = Depends(db)):
 @app.post("/api/tasks/{code}/move")
 def move_task(code: str, body: MoveBody, s: Session = Depends(db)):
     task = _resolve_task(code, s)
+    motivo = (body.note or "").strip()
+    if len(motivo) < 3:
+        raise HTTPException(
+            status_code=422,
+            detail={"missing": [], "message": "Informe a motivação do movimento (mínimo 3 caracteres)."},
+        )
     old_col = task.column
     new_col = s.query(BoardColumn).filter(BoardColumn.id == body.columnId).first()
     if not new_col:
@@ -1706,12 +1736,14 @@ def move_task(code: str, body: MoveBody, s: Session = Depends(db)):
             task.done_at = datetime.utcnow()
     else:
         task.done_at = None
+    # A motivação fica como comentário do card (histórico legível) e no log.
+    s.add(Comment(task_id=task.id, body=motivo, type="MOVE", author="local"))
     _log(
         s,
         "task",
         task.id,
         "moved",
-        f"{old_col.name if old_col else '?'} -> {new_col.name}",
+        f"{old_col.name if old_col else '?'} -> {new_col.name} — {motivo}",
     )
     s.commit()
     s.refresh(task)
@@ -3603,9 +3635,71 @@ def export_project_metrics_pdf_save(project_id: int, body: MetricsExportSaveBody
             "bytes": len(pdf)}
 
 
+class BulletListBody(BaseModel):
+    projectId: Optional[int] = None  # None = workspace inteiro (bullet geral)
+    date: Optional[str] = None       # AAAA-MM-DD (padrão: hoje)
+    inputs: Optional[dict] = None    # {foco, time, travas, proximos} — contexto manual
+    saveTeamNote: bool = True        # persiste "time" como daily kind=TEAM
+
+
+@app.post("/api/bullet-list")
+def post_bullet_list(body: BulletListBody, s: Session = Depends(db)):
+    """Gera a bullet list do dia no padrão da skill (particípio, agrupada).
+
+    Sem `projectId`, agrega o workspace inteiro (bullet geral do Dashboard).
+    Com `projectId`, o escopo é o projeto (rodapé do doc de daily).
+    O campo `inputs.time` é salvo como daily `kind=TEAM` e entra na
+    análise semanal do time (`team/weekly`).
+    """
+    from datetime import date as _date
+
+    from relay.bullet_list import generate_bullet_list
+    from relay.db.models import Project, ProjectDailyEntry
+
+    dia = (body.date or "").strip() or _date.today().isoformat()
+    try:
+        _date.fromisoformat(dia)
+    except ValueError:
+        raise HTTPException(400, "Data inválida (use AAAA-MM-DD)")
+    pid = body.projectId
+    if pid is not None and not s.query(Project).filter(Project.id == pid).first():
+        raise HTTPException(404, f"projeto {pid} não encontrado")
+
+    manual = body.inputs or {}
+    dados = generate_bullet_list(s, pid, dia, manual=manual)
+
+    team_saved = False
+    team_texto = (manual.get("time") or "").strip() if isinstance(manual, dict) else ""
+    if pid is not None and team_texto and body.saveTeamNote:
+        reg = s.query(ProjectDailyEntry).filter(
+            ProjectDailyEntry.project_id == pid,
+            ProjectDailyEntry.date == dia,
+            ProjectDailyEntry.kind == "TEAM",
+        ).first()
+        corpo = f"## Desempenho do time\n\n{team_texto}"
+        if reg is None:
+            reg = ProjectDailyEntry(project_id=pid, date=dia, kind="TEAM",
+                                    section="OTHER", title="Desempenho do time",
+                                    body=corpo)
+            s.add(reg)
+        else:
+            reg.body = corpo
+            reg.updated_at = datetime.utcnow()
+        s.commit()
+        team_saved = True
+
+    dados["teamNoteSaved"] = team_saved
+    return dados
+
+
 @app.get("/api/projects/{project_id}/daily/export")
 def export_project_daily(project_id: int, date: Optional[str] = None, s: Session = Depends(db)):
-    """Monta o markdown do dia no formato do vault (`DD-MM-YYYY - Daily - tema.md`)."""
+    """Monta o markdown do dia no formato do vault (`DD-MM-YYYY - Daily - tema.md`).
+
+    Inclui no rodapé a `## Bullet list do dia` gerada dos fatos do dia
+    (mesmo conteúdo do botão de bullet list do Dashboard).
+    """
+    from relay.bullet_list import generate_bullet_list
     from relay.daily_doc import DailyBlock, render_daily_markdown, suggested_filename
 
     if not s.query(Project).filter(Project.id == project_id).first():
@@ -3648,6 +3742,22 @@ def export_project_daily(project_id: int, date: Optional[str] = None, s: Session
                 break
 
     markdown = render_daily_markdown(day, titulo, blocks)
+
+    # rodapé: bullet list do dia (fatos do board + dailies + follow-up)
+    try:
+        bullet = generate_bullet_list(s, project_id, day, use_ai=True)
+    except Exception:  # noqa: BLE001 — export nunca quebra por causa do rodapé
+        bullet = {"groups": {}, "hasContent": False}
+    if bullet.get("hasContent"):
+        partes = ["", "## Bullet list do dia", ""]
+        for tema, linhas in bullet["groups"].items():
+            if len(bullet["groups"]) > 1:
+                partes.append(f"**{tema}**")
+                partes.append("")
+            partes.extend(f"- {l}" for l in linhas)
+            partes.append("")
+        markdown = markdown.rstrip() + "\n" + "\n".join(partes).rstrip() + "\n"
+
     filename, month_dir = suggested_filename(day, titulo)
     return {
         "projectId": project_id,
@@ -6903,12 +7013,33 @@ def _mount_webui(_app):
     from pathlib import Path
 
     from fastapi.responses import FileResponse
-    from fastapi.staticfiles import StaticFiles
 
     # Garante content-types corretos para o PWA
     mimetypes.add_type("application/manifest+json", ".webmanifest")
     mimetypes.add_type("application/javascript", ".js")
     mimetypes.add_type("image/svg+xml", ".svg")
+
+    # Cache: HTML e arquivos de raiz (sw.js, manifest, ícones) NUNCA são
+    # cacheados — a janela do desktop precisa ver a versão publicada assim que
+    # ela existe. Assets têm hash no nome, então podem ser imutáveis.
+    NO_STORE = {"Cache-Control": "no-store, max-age=0"}
+    IMUTAVEL = {"Cache-Control": "public, max-age=31536000, immutable"}
+
+    def _arquivo_webui(caminho, raiz):
+        # full_path vem da URL: nunca servir nada fora da pasta da UI.
+        try:
+            caminho.resolve().relative_to(raiz.resolve())
+        except ValueError:
+            raise HTTPException(status_code=404, detail="Not Found")
+        headers = IMUTAVEL if caminho.parent.name == "assets" else NO_STORE
+        return FileResponse(str(caminho), headers=headers)
+
+    def _index_webui(index):
+        return FileResponse(str(index), headers=NO_STORE)
+
+    # HEAD junto com GET: sem isso, uma sondagem HEAD em "/" caía no catch-all
+    # e respondia 405 — sintoma idêntico ao de uma rota de API removida.
+    METODOS = ["GET", "HEAD"]
 
     # Override explícito (dev/shell): RELAY_WEBUI_DIR aponta para o build fresco.
     import os as _os
@@ -6916,18 +7047,16 @@ def _mount_webui(_app):
     if _override:
         dist_override = Path(_override).expanduser()
         if (dist_override / "index.html").exists():
-            assets_override = dist_override / "assets"
-            if assets_override.exists():
-                _app.mount("/assets", StaticFiles(directory=str(assets_override)), name="assets")
-
-            @_app.get("/{full_path:path}", include_in_schema=False)
+            # Sem mount de /assets: o catch-all abaixo serve tudo e aplica os
+            # cabeçalhos de cache por tipo de arquivo (o mount não permite).
+            @_app.api_route("/{full_path:path}", methods=METODOS, include_in_schema=False)
             def _spa_override(full_path: str):
                 if full_path == "api" or full_path.startswith("api/"):
                     raise HTTPException(status_code=404, detail="Not Found")
                 cand = dist_override / full_path
                 if full_path and cand.is_file():
-                    return FileResponse(str(cand))
-                return FileResponse(str(dist_override / "index.html"))
+                    return _arquivo_webui(cand, dist_override)
+                return _index_webui(dist_override / "index.html")
 
             return
 
@@ -6940,19 +7069,15 @@ def _mount_webui(_app):
     if not (dist / "index.html").exists():
         return  # web UI não buildada; apenas a API responde
 
-    assets = dist / "assets"
-    if assets.exists():
-        _app.mount("/assets", StaticFiles(directory=str(assets)), name="assets")
-
-    @_app.get("/{full_path:path}", include_in_schema=False)
+    @_app.api_route("/{full_path:path}", methods=METODOS, include_in_schema=False)
     def _spa(full_path: str):
         # rotas /api/* já foram tratadas acima; aqui é o SPA React
         if full_path == "api" or full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not Found")
         candidate = dist / full_path
         if full_path and candidate.is_file():
-            return FileResponse(str(candidate))
-        return FileResponse(str(dist / "index.html"))
+            return _arquivo_webui(candidate, dist)
+        return _index_webui(dist / "index.html")
 
 
 _mount_webui(app)

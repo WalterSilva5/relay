@@ -16,6 +16,8 @@ import {
   deleteMember,
   updateProject,
   saveMetricsPdf,
+  checkVersion,
+  BUILD_ID,
   getMetricsDimensions,
   getMetricsStages,
   getDailyAdvance,
@@ -159,6 +161,11 @@ export default function Board() {
   const [error, setError] = useState('')
   const [newTitles, setNewTitles] = useState({})
   const [openCode, setOpenCode] = useState(null)
+  // Movimento de card: sempre com motivação (vira comentário no histórico).
+  const [moveDialog, setMoveDialog] = useState(null) // { task, next, from, to } | null
+  const [moveReason, setMoveReason] = useState('')
+  const [moveSaving, setMoveSaving] = useState(false)
+  const [moveError, setMoveError] = useState('')
 
   // Abas: board de fluxo | planejamento de sprints
   const [view, setView] = useState('board') // 'board' | 'metrics' | 'daily' | 'planning'
@@ -167,6 +174,35 @@ export default function Board() {
   const [sprints, setSprints] = useState([])
   const [sprintFilter, setSprintFilter] = useState('all') // 'all' | 'backlog' | <id>
   const defaultedRef = useRef(false) // já aplicou o default (sprint ativa) para este projeto?
+  const versaoAvisadaRef = useRef(false) // não repetir o aviso de versão na sessão
+  const avisarSeDesatualizado = () => {
+    if (versaoAvisadaRef.current) return
+    checkVersion().then(({ ok, server }) => {
+      if (ok || versaoAvisadaRef.current) return
+      versaoAvisadaRef.current = true
+      // Auto-recuperação: o bundle em memória é de um build anterior; uma
+      // recarga única traz o bundle atual (evita ficar preso na versão velha).
+      try {
+        if (!sessionStorage.getItem('relay.build.reloaded')) {
+          sessionStorage.setItem('relay.build.reloaded', '1')
+          location.reload()
+          return
+        }
+      } catch { /* sem storage: segue para o aviso */ }
+      toast?.({
+        title: tf('Versões diferentes (app {app}, servidor {srv}) — recarregue a página (Ctrl+Shift+R).', {
+          app: BUILD_ID,
+          srv: server || '?',
+        }),
+        tone: 'warning',
+      })
+    }).catch(() => {})
+  }
+  useEffect(() => {
+    const aoFocar = () => avisarSeDesatualizado()
+    window.addEventListener('focus', aoFocar)
+    return () => window.removeEventListener('focus', aoFocar)
+  }, [])
 
   // Arquivados
   const [archived, setArchived] = useState([])
@@ -185,7 +221,24 @@ export default function Board() {
       const r = await saveMetricsPdf(projectId, { exclude: excludedStages })
       toast?.({ title: `PDF salvo em ${r.path}`, tone: 'success' })
     } catch (e) {
-      toast?.({ title: `Falha ao exportar PDF: ${apiError(e)}`, tone: 'danger' })
+      const status = e?.response?.status
+      if (status === 404 || status === 405) {
+        // Diagnóstico: mostra a rota exata que o servidor recusou. Sem isso o
+        // 405 é indistinguível de "app desatualizado" (que era o caso: a
+        // janela em cache chamava uma rota de export removida).
+        const metodo = String(e?.config?.method || 'post').toUpperCase()
+        const rota = e?.config?.url || '?'
+        toast?.({
+          title: tf('Rota não encontrada no servidor ({metodo} {rota} → {status}). Feche o app por completo (tray → Sair) e abra de novo.', {
+            metodo,
+            rota,
+            status,
+          }),
+          tone: 'danger',
+        })
+      } else {
+        toast?.({ title: `Falha ao exportar PDF: ${apiError(e)}`, tone: 'danger' })
+      }
     } finally {
       setExportandoPdf(false)
     }
@@ -403,6 +456,7 @@ export default function Board() {
     loadLinks()
     loadMetrics(excludedStages)
     loadDailyAdvance(false)
+    avisarSeDesatualizado()
     try {
       if (localStorage.getItem(`relay.metrics.acomp.${projectId}`) === '1') loadFollowup(false)
     } catch { /* acomp fechado por padrão: só gera ao abrir */ }
@@ -432,17 +486,36 @@ export default function Board() {
     }
   }
 
-  const advance = async (task, columns) => {
+  // Abre o diálogo de movimento: sem a motivação o card não muda de coluna.
+  const advance = (task, columns) => {
     const idx = columns.findIndex((c) => c.id === task.columnId)
     const next = columns[idx + 1]
     if (!next) return
+    setMoveReason('')
+    setMoveError('')
+    setMoveDialog({ task, next, from: columns[idx].name, to: next.name })
+  }
+
+  const confirmarMovimento = async () => {
+    if (!moveDialog || moveSaving) return
+    const motivo = moveReason.trim()
+    if (motivo.length < 3) {
+      setMoveError(t('Informe a motivação do movimento (mínimo 3 caracteres).'))
+      return
+    }
+    setMoveSaving(true)
+    setMoveError('')
     try {
-      await moveTask(task.code, next.id)
+      await moveTask(moveDialog.task.code, moveDialog.next.id, motivo)
+      setMoveDialog(null)
+      setMoveReason('')
       load()
       loadSprints()
       loadMetrics(excludedStages)
     } catch (e) {
-      setError(apiError(e))
+      setMoveError(apiError(e))
+    } finally {
+      setMoveSaving(false)
     }
   }
 
@@ -1131,7 +1204,6 @@ export default function Board() {
                   <span aria-hidden="true">{acompVisivel ? '▾' : '▸'}</span>
                   {t('Acompanhamento geral')}
                 </Button>
-                {followup?.engine === 'llm' && <span className="text-xs text-accent">✨ {t('gerado por IA')}</span>}
                 {followup?.engine === 'heuristic' && <span className="text-xs text-fg-muted">{t('resumo automático')}</span>}
                 {followupLoading && <span className="text-xs text-fg-muted">⏳ {t('Gerando resumo…')}</span>}
                 {followup?.date && <span className="text-xs text-fg-muted">{followup.date}</span>}
@@ -1193,7 +1265,6 @@ export default function Board() {
                   <span aria-hidden="true">{avancoVisivel ? '▾' : '▸'}</span>
                   {t('Avanço (ontem → hoje)')}
                 </Button>
-                {dailyAdvance?.engine === 'llm' && <span className="text-xs text-accent">✨ {t('gerado por IA')}</span>}
                 {dailyAdvance?.engine === 'heuristic' && <span className="text-xs text-fg-muted">{t('resumo automático')}</span>}
                 {dailyAdvanceLoading && <span className="text-xs text-fg-muted">⏳ {t('Gerando resumo…')}</span>}
                 <span className="ml-auto flex items-center gap-1">
@@ -1275,7 +1346,7 @@ export default function Board() {
                   })}
                 >
                   <span aria-hidden="true">{diasVisivel ? '▾' : '▸'}</span>
-                  🗂️ {t('Resumo do dia (IA)')}
+                  🗂️ {t('Resumo do dia')}
                 </Button>
 
                 {diasVisivel && [dailyAdvance.today, dailyAdvance.yesterday].map((dia) => {
@@ -1306,7 +1377,6 @@ export default function Board() {
                             <span className="text-fg-muted">{t('Gerando resumo…')}</span>
                           ) : det?.summary ? (
                             <>
-                              {det.engine === 'llm' && <div className="mb-0.5 text-xs text-accent">✨ {t('gerado por IA')}</div>}
                               {det.engine === 'heuristic' && det.itens?.length ? (
                                 <ul className="mb-2 mt-0.5 list-disc pl-4">
                                   {det.itens.map((it, i) => <li key={i}><b>{it.topico}</b>: {it.detalhe}</li>)}
@@ -1834,6 +1904,44 @@ export default function Board() {
             })}
           </div>
         </div>
+      </Dialog>
+
+      <Dialog
+        open={!!moveDialog}
+        onOpenChange={(aberto) => {
+          if (!aberto && !moveSaving) {
+            setMoveDialog(null)
+            setMoveError('')
+          }
+        }}
+        title={t('Mover card')}
+      >
+        {moveDialog && (
+          <div className="space-y-3">
+            <p className="text-sm text-fg-muted">
+              <strong className="text-fg">{moveDialog.task.code}</strong> · {moveDialog.from} → <strong className="text-fg">{moveDialog.to}</strong>
+            </p>
+            <Field
+              label={t('Motivação do movimento (fica no histórico do card)')}
+              hint={t('Explique por que o card está mudando de coluna. O texto vira um comentário no card.')}
+            >
+              <Textarea
+                rows={3}
+                value={moveReason}
+                onChange={(e) => setMoveReason(e.target.value)}
+                placeholder={t('Ex.: testes de paridade concluídos, PR aprovado, evidência anexada…')}
+                autoFocus
+              />
+            </Field>
+            {moveError && <p className="text-sm text-danger">{moveError}</p>}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button variant="ghost" onClick={() => setMoveDialog(null)} disabled={moveSaving}>{t('Cancelar')}</Button>
+              <Button onClick={confirmarMovimento} loading={moveSaving} disabled={moveSaving || moveReason.trim().length < 3}>
+                {t('Mover')}
+              </Button>
+            </div>
+          </div>
+        )}
       </Dialog>
 
       {openCode && (

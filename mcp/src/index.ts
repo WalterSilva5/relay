@@ -206,14 +206,16 @@ server.registerTool(
 server.registerTool(
   "relay_move_task",
   {
-    description: "Move a task to a different board column.",
+    description:
+      "Move a task to a different board column. `note` is required: it records why the card moved (stored as a MOVE comment on the card). There is no bulk move.",
     inputSchema: {
       code: z.string().describe("Task code, e.g. 'GAV-12'."),
       columnId: z.number().int().describe("Destination column id."),
+      note: z.string().min(3).describe("Reason for the move (kept in the card history)."),
     },
   },
-  async ({ code, columnId }) =>
-    ok(await api("POST", `/tasks/${encodeURIComponent(code)}/move`, { columnId }))
+  async ({ code, columnId, note }) =>
+    ok(await api("POST", `/tasks/${encodeURIComponent(code)}/move`, { columnId, note }))
 );
 
 server.registerTool(

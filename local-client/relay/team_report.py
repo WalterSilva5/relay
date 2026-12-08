@@ -87,6 +87,7 @@ def compute_weekly(session, project, ref: date | None = None) -> dict:
         BoardColumn,
         Comment,
         Member,
+        ProjectDailyEntry,
         Task,
         TeamNote,
     )
@@ -107,7 +108,7 @@ def compute_weekly(session, project, ref: date | None = None) -> dict:
     # (o que foi concluído na semana, via `done_at`).
     entregues_ids = delivered_ids(cols, done_ids)
     testadas_ids = tested_ids(cols, done_ids)
-    backlog = backlog_ids(cols)
+    backlog_ids_set = backlog_ids(cols)
     primeira_ordem = cols[0].order if cols else 0
 
     tasks = (
@@ -208,6 +209,7 @@ def compute_weekly(session, project, ref: date | None = None) -> dict:
             "active": len(abertos) - backlog,
             "overdue": sum(
                 1 for t in abertos if t.due_date and t.due_date.date() < hoje
+                and t.column_id not in backlog_ids_set
             ),
             "reviews": servico.get("reviews", 0),
             "reviewedCards": sorted(servico.get("cards", {}).values(), key=lambda x: x["date"]),
@@ -241,7 +243,7 @@ def compute_weekly(session, project, ref: date | None = None) -> dict:
         "open": len(abertos),
         # em TODO o desenvolvimento é posterior: backlog não gera alerta
         "overdue": sum(1 for t in abertos if t.due_date and t.due_date.date() < hoje
-                       and t.column_id not in backlog),
+                       and t.column_id not in backlog_ids_set),
         "unassigned": sum(1 for t in abertos if not t.assignee),
         "byColumn": [
             {"name": c.name, "count": sum(1 for t in tasks if t.column_id == c.id),
@@ -250,6 +252,18 @@ def compute_weekly(session, project, ref: date | None = None) -> dict:
         ],
         "byModule": [{"module": m, "count": n} for m, n in por_modulo.most_common()],
     }
+
+    # comentários sobre o time da semana (modal do bullet list / daily kind=TEAM)
+    comentarios_time = [
+        {"date": e.date, "body": e.body or "", "author": e.author or ""}
+        for e in session.query(ProjectDailyEntry).filter(
+            ProjectDailyEntry.project_id == project.id,
+            ProjectDailyEntry.date >= inicio.isoformat(),
+            ProjectDailyEntry.date <= fim.isoformat(),
+            ProjectDailyEntry.kind == "TEAM",
+        ).order_by(ProjectDailyEntry.date, ProjectDailyEntry.id).all()
+        if (e.body or "").strip()
+    ]
 
     return {
         "project": {"id": project.id, "key": project.key, "name": project.name},
@@ -261,6 +275,7 @@ def compute_weekly(session, project, ref: date | None = None) -> dict:
         "summary": resumo,
         "members": membros,
         "notesPending": sum(1 for m in membros if not any(m["note"].values())),
+        "teamComments": comentarios_time,
     }
 
 
@@ -391,6 +406,19 @@ def render_markdown(dados: dict, anonimizado: bool = False) -> str:
             "o relatório sai só com os números do board."
         )
         out.append("")
+
+    # ---------- 4. comentários sobre o time ----------
+    comentarios = dados.get("teamComments") or []
+    if comentarios:
+        out.append("## 4. Comentários sobre o time")
+        out.append("")
+        for c in comentarios:
+            quem = f" — {c['author']}" if c.get("author") else ""
+            out.append(f"**{c['date']}**{quem}")
+            out.append("")
+            out.append(c["body"].strip())
+            out.append("")
+    out.append("---")
 
     out.append("---")
     out.append("")

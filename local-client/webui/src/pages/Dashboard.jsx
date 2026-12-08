@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getMetrics, getActivity, getProjects, getDigest } from '../api'
+import { getMetrics, getActivity, getProjects, getDigest, postBulletList } from '../api'
 import { t } from '../i18n'
 import Icon from '../components/Icon.jsx'
 import {
-  Avatar, Badge, Button, Card, CardHeader, EmptyState, PageHeader, Skeleton, StatCard,
+  Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, Input, PageHeader, Select, Skeleton, StatCard, Textarea,
+  useToast,
 } from '../ui'
 
 function fmtWhen(iso) {
@@ -32,6 +33,46 @@ export default function Dashboard() {
   const [error, setError] = useState('')
   const [digest, setDigest] = useState(null)
   const [digestLoading, setDigestLoading] = useState(false)
+  const toast = useToast()
+
+  // Bullet list de registro: modal com contexto manual, gera via API.
+  const hojeISO = () => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  const [bulletOpen, setBulletOpen] = useState(false)
+  const [bulletDate, setBulletDate] = useState(hojeISO)
+  const [bulletProject, setBulletProject] = useState('')
+  const [bulletInputs, setBulletInputs] = useState({ foco: '', time: '', travas: '', proximos: '' })
+  const [bulletResult, setBulletResult] = useState(null)
+  const [bulletLoading, setBulletLoading] = useState(false)
+  const setBulletInput = (k, v) => setBulletInputs((atual) => ({ ...atual, [k]: v }))
+  const gerarBullet = () => {
+    setBulletLoading(true)
+    postBulletList({
+      projectId: bulletProject ? Number(bulletProject) : null,
+      date: bulletDate || hojeISO(),
+      inputs: bulletInputs,
+    })
+      .then(setBulletResult)
+      .catch((e) => {
+        setBulletResult(null)
+        setError(String(e.response?.data?.detail || e.message || e))
+      })
+      .finally(() => setBulletLoading(false))
+  }
+  const copiarBullet = async () => {
+    if (!bulletResult?.groups) return
+    const texto = Object.entries(bulletResult.groups)
+      .map(([tema, linhas]) => (Object.keys(bulletResult.groups).length > 1 ? `**${tema}**\n` : '') + linhas.map((l) => `- ${l}`).join('\n'))
+      .join('\n\n')
+    try {
+      await navigator.clipboard.writeText(texto)
+      toast?.({ title: t('Bullet list copiada.'), tone: 'success' })
+    } catch {
+      toast?.({ title: t('Falha ao copiar.'), tone: 'danger' })
+    }
+  }
   const [loading, setLoading] = useState(true)
   const nav = useNavigate()
 
@@ -122,6 +163,75 @@ export default function Dashboard() {
           </div>
         )}
       </Card>
+
+      <Card>
+        <CardHeader
+          title={t('Bullet list de registro')}
+          description={t('Lista do dia no padrão de registro (particípio, agrupada). Preencha o contexto e gere.')}
+          action={(
+            <Button variant="secondary" onClick={() => { setBulletResult(null); setBulletOpen(true) }}>
+              {t('Gerar bullet list')}
+            </Button>
+          )}
+        />
+      </Card>
+
+      <Dialog open={bulletOpen} onOpenChange={setBulletOpen} title={t('Bullet list do dia')} size="lg">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{t('Data')}</span>
+            <Input type="date" value={bulletDate} onChange={(e) => setBulletDate(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{t('Projeto')}</span>
+            <Select
+              value={bulletProject}
+              onValueChange={setBulletProject}
+              options={[
+                { value: '', label: t('Workspace inteiro (geral)') },
+                ...projects.map((p) => ({ value: String(p.id), label: p.key ? `${p.key} — ${p.name}` : p.name })),
+              ]}
+            />
+          </label>
+        </div>
+        <div className="grid gap-3">
+          {[
+            ['foco', t('Foco do dia / o que foi feito'), t('Ex.: fechar o caixa, revisar PRs da fulana…')],
+            ['time', t('Desempenho do time e comentários (vai para a análise semanal)'), t('Ex.: Moises travado no DBA; Ana entregou o caixa…')],
+            ['travas', t('Travas e dependências'), t('Ex.: aguardando tabela X em homolog…')],
+            ['proximos', t('Próximos passos'), t('Ex.: testar amanhã cedo…')],
+          ].map(([k, rotulo, ph]) => (
+            <label key={k} className="flex flex-col gap-1 text-sm">
+              <span className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{rotulo}</span>
+              <Textarea rows={2} value={bulletInputs[k]} onChange={(e) => setBulletInput(k, e.target.value)} placeholder={ph} className="text-sm" />
+            </label>
+          ))}
+        </div>
+        {!bulletProject && bulletInputs.time.trim() && (
+          <p className="text-xs text-warning">{t('Selecione um projeto para registrar o desempenho do time na análise semanal.')}</p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" onClick={gerarBullet} loading={bulletLoading} disabled={bulletLoading}>
+            {bulletLoading ? t('Gerando…') : t('Gerar')}
+          </Button>
+          {bulletResult && Object.keys(bulletResult.groups || {}).length > 0 && (
+            <Button variant="ghost" onClick={copiarBullet}>{t('Copiar')}</Button>
+          )}
+          {bulletResult?.engine === 'heuristic' && <span className="text-xs text-fg-muted">{t('resumo automático')}</span>}
+          {bulletResult?.teamNoteSaved && <span className="text-xs text-fg-muted">{t('Desempenho registrado na análise semanal.')}</span>}
+        </div>
+        {bulletResult && Object.keys(bulletResult.groups || {}).length === 0 && !bulletLoading && (
+          <p className="text-sm text-fg-muted">{t('Sem movimento no dia para listar. Preencha o contexto manual e gere de novo.')}</p>
+        )}
+        {bulletResult && Object.entries(bulletResult.groups || {}).map(([tema, linhas]) => (
+          <div key={tema} className="space-y-1 text-sm">
+            {Object.keys(bulletResult.groups).length > 1 && <p className="font-bold">{tema}</p>}
+            <ul className="list-disc space-y-1 pl-5">
+              {linhas.map((l, i) => <li key={i}>{l}</li>)}
+            </ul>
+          </div>
+        ))}
+      </Dialog>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

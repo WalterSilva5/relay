@@ -76,9 +76,15 @@ curl -X PATCH http://127.0.0.1:9777/api/tasks/MP-1 -H 'Content-Type: application
 ```
 
 ### 6. Mover tarefa (mudar coluna)
+
+Toda mudança de coluna exige a **motivação** (`note`): o texto vira um comentário
+`MOVE` no card e entra no `activity_log`. Sem `note` a API responde `422`.
+Isso vale também para agentes — **não existe movimento em massa sem justificativa
+por card**.
+
 ```bash
 curl -X POST http://127.0.0.1:9777/api/tasks/MP-1/move -H 'Content-Type: application/json' \\
-  -d '{"columnId":3}'
+  -d '{"columnId":3,"note":"testes de paridade verdes; PR aprovado"}'
 ```
 
 ### 6b. Portao de evidencia/paridade (quando o move volta 422)
@@ -217,6 +223,25 @@ curl -s "http://127.0.0.1:9777/api/projects/1/metrics/stages?stage=dev-box" | jq
 - `stage=` devolve `selected` com `groups` do estagio
 - "chegou" = ordem das colunas + `activity_log` (`moved`, "Origem -> Destino")
 - `?exclude=<ids>` tira colunas do calculo (web: checkboxes em "Posição no fluxo")
+
+## Bullet list do dia (rodapé do doc de daily)
+
+Gera a lista no padrão registro-trabalho-bullet-list (particípio, agrupada
+por tema): concluidos/movimentados/apontamentos do dia + dailies + inputs
+manuais. Sem provedor de IA, cai no resumo por regras.
+
+```bash
+curl -s -X POST http://127.0.0.1:9777/api/bullet-list \\
+  -H 'Content-Type: application/json' \\
+  -d '{"projectId": 1, "inputs": {"foco": "fechar o caixa", "time": "Moises travado no DBA", "travas": "tabela X", "proximos": "testar amanha"}}' \\
+  | jq '{date, engine, groups}'
+# {"date": ..., "engine": "llm"|"heuristic", "groups": {"Concluídos": [...], ...}}
+# projectId omitido = workspace inteiro (bullet geral do Dashboard)
+# inputs.time é salvo como daily kind=TEAM e entra na análise semanal
+```
+
+O export do daily (`GET /api/projects/{id}/daily/export`) já inclui a seção
+`## Bullet list do dia` no rodapé, gerada dos fatos do dia.
 
 ## Tarefas locais (nao sincronizam com o board externo)
 
@@ -1789,7 +1814,7 @@ GET /api/projects/{projectId}/daily
     ?date=YYYY-MM-DD          # dia exato
     &dateFrom=YYYY-MM-DD      # intervalo (início)
     &dateTo=YYYY-MM-DD        # intervalo (fim)
-    &kind=WORK|BLOCKER|DECISION|NOTE
+    &kind=WORK|BLOCKER|DECISION|NOTE|TEAM
     &author=nome              # busca parcial, case-insensitive
     &q=texto                  # busca no corpo
     &limit=200
@@ -1840,7 +1865,7 @@ curl -s -X DELETE "http://127.0.0.1:9777/api/project-daily/12"
 ### Resumo (para painéis e relatórios)
 ```bash
 curl -s "http://127.0.0.1:9777/api/projects/2/daily/summary?dateFrom=2026-11-01&dateTo=2026-11-30" | jq
-# { total, totalMinutes, byKind: {WORK, BLOCKER, DECISION, NOTE}, byAuthor: {...},
+# { total, totalMinutes, byKind: {WORK, BLOCKER, DECISION, NOTE, TEAM}, byAuthor: {...},
 #   days: [{date, entries, minutes, authors}, ...] }
 ```
 
@@ -1940,7 +1965,8 @@ python3 local-client/scripts/import_daily_vault.py \\
    (**registro + campo + valor**) e pedir confirmação — a regra de escrita do
    Relay vale também para o daily.
 4. Usar `kind` com critério: `WORK` (feito), `BLOCKER` (impedimento),
-   `DECISION` (decisão tomada), `NOTE` (observação).
+   `DECISION` (decisão tomada), `NOTE` (observação), `TEAM` (desempenho do
+   time — entra na análise semanal `team/weekly`).
 5. Amarrar ao card quando fizer sentido: `taskCode` = `MIG-13973` etc.
 
 ## Escrevendo um resumo do período

@@ -148,8 +148,12 @@ def request_task_review(task_code: str, reason: str) -> str:
 
         if review_col and original.column_id != review_col.id:
             original.column_id = review_col.id
+            # O motivo da solicitação vira o comentário de movimento do card.
+            s.add(Comment(task_id=original.id, body=f"Revisão solicitada: {reason}",
+                          type="MOVE", author="agente"))
             s.add(ActivityLog(entity_type="task", entity_id=original.id,
-                              action="moved", detail=f"Movido para {review_col.name} (revisão solicitada)"))
+                              action="moved",
+                              detail=f"Movido para {review_col.name} — revisão solicitada: {reason}"))
 
         s.add(ActivityLog(entity_type="task", entity_id=review_task.id,
                           action="created", detail=f"Tarefa de revisão de {task_code} criada pelo agente"))

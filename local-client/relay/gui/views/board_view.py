@@ -54,6 +54,7 @@ from relay.gui.theme import (
     color_for_column,
     current_theme,
 )
+from relay.gui.move_reason import pedir_motivo_movimento
 from relay.i18n import t as _t
 
 MIME_TYPE = "application/x-relay-task"
@@ -611,14 +612,18 @@ class ColumnWidget(QWidget):
                         ),
                     )
                     return
+            motivo = pedir_motivo_movimento(self, old_col_name, self.column_name)
+            if not motivo:
+                return
             task.column_id = self.column_id
             task.updated_at = __import__("datetime").datetime.utcnow()
+            s.add(Comment(task_id=task_id, body=motivo, type="MOVE", author="local"))
             s.add(
                 ActivityLog(
                     entity_type="task",
                     entity_id=task_id,
                     action="moved",
-                    detail=f"{old_col_name} -> {self.column_name}",
+                    detail=f"{old_col_name} -> {self.column_name} — {motivo}",
                 )
             )
             s.commit()
@@ -679,14 +684,18 @@ class ColumnWidget(QWidget):
                 return
             next_col = columns[idx + 1]
             old_col_name = task.column.name if task.column else "?"
+            motivo = pedir_motivo_movimento(self, old_col_name, next_col.name)
+            if not motivo:
+                return
             task.column_id = next_col.id
             task.updated_at = __import__("datetime").datetime.utcnow()
+            s.add(Comment(task_id=task_id, body=motivo, type="MOVE", author="local"))
             s.add(
                 ActivityLog(
                     entity_type="task",
                     entity_id=task_id,
                     action="moved",
-                    detail=f"{old_col_name} -> {next_col.name}",
+                    detail=f"{old_col_name} -> {next_col.name} — {motivo}",
                 )
             )
             s.commit()
@@ -2426,6 +2435,7 @@ DAILY_KINDS = [
     ("BLOCKER", "Bloqueio", "#dc2626"),
     ("DECISION", "Decisão", "#4f46e5"),
     ("NOTE", "Nota", "#6b7280"),
+    ("TEAM", "Time", "#0e7490"),
 ]
 
 

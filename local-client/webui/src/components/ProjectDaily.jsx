@@ -20,14 +20,16 @@ const KINDS = [
   ['BLOCKER', 'Bloqueio'],
   ['DECISION', 'Decisão'],
   ['NOTE', 'Nota'],
+  ['TEAM', 'Time'],
 ]
 const KIND_LABEL = Object.fromEntries(KINDS.map(([k, l]) => [k, l]))
-const KIND_VARIANT = { WORK: 'success', BLOCKER: 'danger', DECISION: 'accent', NOTE: 'neutral' }
+const KIND_VARIANT = { WORK: 'success', BLOCKER: 'danger', DECISION: 'accent', NOTE: 'neutral', TEAM: 'info' }
 const KIND_BORDER = {
   WORK: 'border-success',
   BLOCKER: 'border-danger',
   DECISION: 'border-accent',
   NOTE: 'border-border-strong',
+  TEAM: 'border-info',
 }
 
 function todayISO() {

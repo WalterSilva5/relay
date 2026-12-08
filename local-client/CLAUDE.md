@@ -126,7 +126,7 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - `GET /api/projects/metrics` — métricas agregadas
 - `POST/GET /api/tasks` — CRUD de tarefas
 - `GET/PATCH/DELETE /api/tasks/{code}` — por código
-- `POST /api/tasks/{code}/move` — mover entre colunas
+- `POST /api/tasks/{code}/move` — mover entre colunas; `note` (motivação) é obrigatório e vira comentário `MOVE` no card. Não há movimento em massa: cada card exige seu próprio motivo.
 - `POST /api/tasks/{code}/checklist` — checklist
 - `POST /api/tasks/{code}/dependencies` — dependências
 - `GET /api/tasks/{code}/context` — contexto agregado

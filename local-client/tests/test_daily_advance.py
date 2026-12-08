@@ -217,7 +217,7 @@ def test_salvar_resumo_gera_doc_padronizado(client, project, tmp_path):
     alvo = raiz / "generated-daily-10-11-2026.md"
     assert alvo.exists()
     texto = alvo.read_text(encoding="utf-8")
-    assert texto.startswith("# Resumo gerado por IA — 10/11/2026")
+    assert texto.startswith("# Resumo — 10/11/2026")
     assert "10-11-2026 - Daily - tema.md" in texto
 
     # GET passa a indicar que existe resumo salvo

@@ -39,7 +39,10 @@ export const apiError = (e) => {
 export const getTask = (code) => api.get(`/tasks/${code}`).then((r) => r.data)
 export const createTask = (body) => api.post('/tasks', body).then((r) => r.data)
 export const updateTask = (code, body) => api.patch(`/tasks/${code}`, body).then((r) => r.data)
-export const moveTask = (code, columnId) => api.post(`/tasks/${code}/move`, { columnId }).then((r) => r.data)
+// Toda mudança de coluna exige a motivação (vira comentário MOVE no card);
+// sem ela a API responde 422 — não existe movimento em massa sem justificativa.
+export const moveTask = (code, columnId, note) =>
+  api.post(`/tasks/${code}/move`, { columnId, note }).then((r) => r.data)
 export const archiveTask = (code) => api.post(`/tasks/${code}/archive`).then((r) => r.data)
 export const unarchiveTask = (code) => api.post(`/tasks/${code}/unarchive`).then((r) => r.data)
 export const getArchived = (projectId) => api.get(`/projects/${projectId}/archived`).then((r) => r.data)
@@ -114,7 +117,7 @@ export const getMetrics = () => api.get('/projects/metrics').then((r) => r.data)
 export const metricsPdfUrl = (projectId, exclude) =>
   `/api/projects/${projectId}/metrics/export.pdf${exclude?.length ? `?exclude=${exclude.join(',')}` : ''}`
 export const saveMetricsPdf = (projectId, body) =>
-  api.post(`/api/projects/${projectId}/metrics/export-save`, body || {}).then((r) => r.data)
+  api.post(`/projects/${projectId}/metrics/export-save`, body || {}).then((r) => r.data)
 export const getMetricsDimensions = (projectId, exclude) =>
   api.get(`/projects/${projectId}/metrics/dimensions`, { params: exclude?.length ? { exclude: exclude.join(',') } : {} }).then((r) => r.data)
 export const getMetricsStages = (projectId, exclude) =>
@@ -198,6 +201,7 @@ export const getApiHistory = (params = {}) => api.get('/http-requests/history', 
 
 // Digest proativo (standup)
 export const getDigest = (days = 1) => api.get('/digest', { params: { days } }).then((r) => r.data)
+export const postBulletList = (body) => api.post('/bullet-list', body).then((r) => r.data)
 
 // Coach proativo (dicas do agente ao longo do dia)
 export const getCoachTip = () => api.get('/coach/tip').then((r) => r.data)
@@ -257,6 +261,15 @@ export const importProjectDaily = (projectId, body) =>
   api.post(`/projects/${projectId}/daily/import`, body).then((r) => r.data)
 
 export const getHealth = () => api.get('/health').then((r) => r.data)
+
+// Build desta interface. Deve acompanhar relay/api/app.py::BUILD_ID:
+// se o servidor responder outro valor, a janela está desatualizada e
+// precisa de reload (o app desktop não recarrega sozinho ao reabrir).
+export const BUILD_ID = '20261207-08'
+export const checkVersion = () =>
+  getHealth()
+    .then((h) => ({ ok: !h?.build || h.build === BUILD_ID, server: h?.build || null }))
+    .catch(() => ({ ok: true, server: null }))
 
 // Reuniões (gravações do app desktop)
 export const listRecordings = (params) => api.get('/recordings', { params }).then((r) => r.data)

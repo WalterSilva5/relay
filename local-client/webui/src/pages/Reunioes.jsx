@@ -624,7 +624,7 @@ export default function Reunioes() {
                     <span className="flex items-center gap-1.5 text-sm font-semibold text-fg">
                       <Icon name={analise.engine === 'llm' ? 'sparkles' : 'brain'} size={14} />
                       <span>
-                        {analise.engine === 'llm' ? t('Análise por IA') : t('Análise pelo contexto (sem IA)')}
+                        {analise.engine === 'llm' ? t('Análise') : t('Análise pelo contexto')}
                         {analise.usedProjectContext ? ` · ${t('com projeto')}` : ` · ${t('só transcrição')}`}
                       </span>
                     </span>

@@ -934,7 +934,7 @@ def build_metrics_pdf(session, project, exclude_ids: set[int] | None = None) -> 
         if d["ultimos"]:
             flow.append(Paragraph("Últimos dias: " + ", ".join(d["ultimos"]), st["small"]))
 
-    # ---------- acompanhamento geral (IA) ----------
+    # ---------- acompanhamento geral do projeto ----------
     try:
         from relay.followup import get_followup as _followup
 
@@ -942,13 +942,9 @@ def build_metrics_pdf(session, project, exclude_ids: set[int] | None = None) -> 
     except Exception:  # noqa: BLE001
         acomp = {"summary": "", "engine": "empty", "date": ""}
     if (acomp.get("summary") or "").strip():
-        _titulo(flow, "Acompanhamento geral (IA)", st)
-        flow.append(Paragraph(
-            f"Gerado em {acomp.get('date', '')}"
-            + (" · gerado por IA" if acomp.get("engine") == "llm"
-               else " · resumo automático (sem provedor de IA)"),
-            st["small"],
-        ))
+        _titulo(flow, "Acompanhamento geral", st)
+        if acomp.get("date"):
+            flow.append(Paragraph(f"Gerado em {acomp.get('date')}", st["small"]))
         flow.append(Spacer(1, 1.5 * mm))
         for linha in str(acomp["summary"]).split("\n"):
             linha = linha.strip().lstrip("-•* ").strip()

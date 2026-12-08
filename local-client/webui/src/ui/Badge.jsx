@@ -9,6 +9,7 @@ const badge = cva('inline-flex items-center whitespace-nowrap rounded-full font-
       success: 'border border-success/20 bg-success-soft text-success',
       warning: 'border border-warning/20 bg-warning-soft text-warning',
       danger: 'border border-danger/20 bg-danger-soft text-danger',
+      info: 'border border-info/20 bg-info-soft text-info',
       outline: 'border border-border-strong text-fg-muted',
     },
     size: {

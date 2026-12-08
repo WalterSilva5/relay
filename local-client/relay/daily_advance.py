@@ -81,7 +81,7 @@ def _generated_path(raiz: Path, dia: date) -> Path:
 def _render_generated(dia: str, summary: str, fontes: list[str]) -> str:
     from datetime import datetime as _dt
     linhas = [
-        f"# Resumo gerado por IA — {dia[8:10]}/{dia[5:7]}/{dia[0:4]}",
+        f"# Resumo — {dia[8:10]}/{dia[5:7]}/{dia[0:4]}",
         "",
         f"> Gerado automaticamente pelo Relay em {_dt.now().strftime('%d/%m/%Y %H:%M')}.",
         "> Edite à vontade — este arquivo não é lido de volta como fonte.",

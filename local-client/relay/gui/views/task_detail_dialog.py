@@ -340,10 +340,17 @@ class TaskDetailDialog(QDialog):
             if task is not None and task.column_id != column_id:
                 antiga = task.column.name if task.column else "?"
                 nova = s.get(BoardColumn, column_id)
+                # Sem motivação registrada o card não muda de coluna.
+                from relay.gui.move_reason import pedir_motivo_movimento
+
+                motivo = pedir_motivo_movimento(self, antiga, nova.name if nova else "?")
+                if not motivo:
+                    return
                 task.column_id = column_id
+                s.add(Comment(task_id=self.task_id, body=motivo, type="MOVE", author="local"))
                 s.add(ActivityLog(entity_type="task", entity_id=self.task_id,
                                   action="moved",
-                                  detail=f"{antiga} -> {nova.name if nova else '?'}"))
+                                  detail=f"{antiga} -> {nova.name if nova else '?'} — {motivo}"))
                 s.commit()
                 self.task_updated.emit()
         finally:

@@ -47,7 +47,7 @@ class ResultCard(SectionCard):
         # --- Resumo (IA) + toggle de visualização ---
         head = QHBoxLayout()
         head.setSpacing(8)
-        self.summary_label = QLabel(t("Resumo (IA):"))
+        self.summary_label = QLabel(t("Resumo:"))
         head.addWidget(self.summary_label)
         head.addStretch()
         self.md_view_btn = QPushButton(t("👁 Visualizar"))

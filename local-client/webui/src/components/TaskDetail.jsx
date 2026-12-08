@@ -20,6 +20,11 @@ import {
 const TYPES = ['FEATURE', 'BUG', 'TECH_DEBT', 'IMPROVEMENT', 'CHORE']
 const PRIOS = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
 
+// Rótulo legível do tipo de comentário (o histórico usa MOVE para a
+// justificativa de cada mudança de coluna).
+const COMMENT_LABELS = { MOVE: 'Movimento', CODE_REVIEW: 'Code review', COMMIT_REF: 'Commit', DEPLOY_LOG: 'Deploy' }
+const rotuloComentario = (tipo) => (COMMENT_LABELS[tipo] ? t(COMMENT_LABELS[tipo]) : tipo)
+
 export default function TaskDetail({ code, onClose, onChanged }) {
   const [task, setTask] = useState(null)
   const [comments, setComments] = useState([])
@@ -264,7 +269,7 @@ export default function TaskDetail({ code, onClose, onChanged }) {
           <SectionTitle>{tf('Comentários ({n})', { n: comments.length })}</SectionTitle>
           {comments.map((c) => (
             <Card key={c.id} padding="sm" variant="flat">
-              <div className="text-xs text-fg-muted">{c.type} · {c.author || 'local'}</div>
+              <div className="text-xs text-fg-muted">{rotuloComentario(c.type)} · {c.author || 'local'}</div>
               <div className="mt-1 whitespace-pre-wrap text-sm text-fg">{c.body}</div>
             </Card>
           ))}

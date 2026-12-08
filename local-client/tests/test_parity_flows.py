@@ -226,7 +226,7 @@ def test_standup(temp_db):
     cols = {col["name"]: col["id"] for col in c.get(f"/api/projects/{pid}/columns").json()}
     r = c.post("/api/tasks", json={"projectId": pid, "columnId": cols["A fazer"], "title": "fazer X"})
     code = r.json()["code"]
-    r = c.post(f"/api/tasks/{code}/move", json={"columnId": cols["Feito"]})
+    r = c.post(f"/api/tasks/{code}/move", json={"columnId": cols["Feito"], "note": "movimento de teste"})
     assert r.status_code == 200, r.text
     c.post(f"/api/projects/{pid}/daily", json={
         "body": "api travada", "kind": "BLOCKER", "date": hoje})
