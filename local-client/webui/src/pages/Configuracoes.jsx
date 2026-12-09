@@ -5,7 +5,7 @@ import {
   testAiConnection, listAiModels, verifyAiModel,
 } from '../api'
 import { getTheme, applyTheme, getEffectiveTheme } from '../theme'
-import { t } from '../i18n'
+import { t, tf } from '../i18n'
 import Icon from '../components/Icon'
 import {
   Badge, Button, Card, CardHeader, Dialog, Field, Input, PageHeader,
@@ -350,6 +350,22 @@ export default function Configuracoes() {
       <Card>
         <CardHeader title={t('Provedores de IA')} />
 
+        <p className="mt-1 text-xs text-fg-muted">
+          {tf('Configuração exclusiva do workspace {nome} — as chaves de outros workspaces não são usadas aqui.', {
+            nome: settings.workspaceName || settings.workspaceId || '—',
+          })}
+        </p>
+
+        {current?.kind === 'claude-cli' && (
+          <p className={`mt-2 text-xs ${settings.claudeCli?.found ? 'text-success' : 'text-warning'}`}>
+            {settings.claudeCli?.found
+              ? tf('Claude Code encontrado: {versao}. Usa a assinatura logada nesta máquina (sem API key).', {
+                versao: settings.claudeCli.version || '?',
+              })
+              : (settings.claudeCli?.message || t('CLI do Claude Code não encontrado.'))}
+          </p>
+        )}
+
         <div className="mt-4 space-y-4">
           <div className="max-w-sm">
             <Select
@@ -371,24 +387,31 @@ export default function Configuracoes() {
                   />
                 </Field>
 
-                <Field label="Base URL">
-                  <Input
-                    placeholder="Base URL"
-                    value={current.base_url || ''}
-                    onChange={(e) => editProvider(current.id, 'base_url', e.target.value)}
-                  />
-                </Field>
+                {current.kind !== 'claude-cli' && (
+                  <>
+                    <Field label="Base URL">
+                      <Input
+                        placeholder="Base URL"
+                        value={current.base_url || ''}
+                        onChange={(e) => editProvider(current.id, 'base_url', e.target.value)}
+                      />
+                    </Field>
 
-                <Field label="API Key">
-                  <Input
-                    type="password"
-                    placeholder="API Key"
-                    value={current.api_key || ''}
-                    onChange={(e) => editProvider(current.id, 'api_key', e.target.value)}
-                  />
-                </Field>
+                    <Field label="API Key">
+                      <Input
+                        type="password"
+                        placeholder="API Key"
+                        value={current.api_key || ''}
+                        onChange={(e) => editProvider(current.id, 'api_key', e.target.value)}
+                      />
+                    </Field>
+                  </>
+                )}
 
-                <Field label="Model">
+                <Field
+                  label="Model"
+                  hint={current.kind === 'claude-cli' ? t('Vazio = padrão da assinatura; aceita sonnet, opus ou haiku.') : undefined}
+                >
                   <Input
                     placeholder="Model"
                     value={current.model || ''}

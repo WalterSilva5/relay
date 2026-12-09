@@ -1296,6 +1296,19 @@ class MainWindow(QMainWindow):
     def _on_workspace_changed(self, ws_id):
         db_path = get_workspace_db_path(ws_id)
         switch_db(db_path)
+        # A IA é configurada por workspace: descarta modelo/CLI do anterior.
+        try:
+            from relay.config import _invalidate_ai_caches
+
+            _invalidate_ai_caches()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from relay.daily_startup import start_if_needed
+
+            start_if_needed(delay=2.0)
+        except Exception:  # noqa: BLE001
+            pass
         self.board_view.set_project(None)
         self._refresh_all()
         self._populate_project_selector()  # projetos são por workspace

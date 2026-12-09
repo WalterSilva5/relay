@@ -15,3 +15,10 @@ def start_api(port: int = 9777):
     server = uvicorn.Server(config)
     _thread = threading.Thread(target=server.run, daemon=True)
     _thread.start()
+    # Rotina de início do dia (relatórios automáticos), em background.
+    try:
+        from relay.daily_startup import start_if_needed
+
+        start_if_needed()
+    except Exception:  # noqa: BLE001
+        pass

@@ -154,6 +154,20 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - `GET/POST /api/todos` — listar/criar TODOs simples (filtro `?done=`)
 - `PATCH/DELETE /api/todos/{id}` — atualizar/remover
 
+### IA por workspace (assinatura/API key independentes)
+
+- Cada workspace tem `<workspace>/ai.json` com `providers` + `active` (chaves não vazam entre trabalho e pessoal).
+- Na primeira leitura, o arquivo herda a config global antiga e recebe os provedores padrão.
+- Provedor `claude-code` (`kind: claude-cli`): usa a assinatura Claude Code via `claude -p` (sem API key). Requer o CLI instalado e logado (`npm install -g @anthropic-ai/claude-code`).
+- Trocar de workspace invalida o cache de modelo/CLI.
+
+### Rotina de início do dia
+
+- `relay/daily_briefing.py`: resumo de ontem por projeto (fatos do banco + IA ou heurística), em `project_daily_briefings`.
+- `relay/daily_startup.py`: na primeira abertura do dia (ou troca de workspace), gera o resumo de ontem e o acompanhamento geral de cada projeto, em background; estado em `<workspace>/daily_startup.json`.
+- API: `GET /api/daily-briefings?date=`, `GET /api/daily-startup/status`, `POST /api/daily-startup/run` (`{"force": true}`).
+- Dashboard mostra "Relatórios do dia" com botão "Gerar agora".
+
 ### Memória agentic (por workspace)
 - `GET /api/memory` — listar (`?q&kind&projectId&taskId&tags&limit`)
 - `POST /api/memory` — gravar (title, content, kind, tags, importance…)

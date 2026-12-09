@@ -245,21 +245,82 @@ def set_language(code: str):
 
 
 # ---------------------------------------------------------------------------
-# AI providers (OpenAI-compatible: LM Studio, opencode, etc.)
+# AI providers — POR WORKSPACE
 # ---------------------------------------------------------------------------
+# Cada workspace tem a sua própria configuração de IA (`<workspace>/ai.json`).
+# Assim o workspace do trabalho pode usar a assinatura/API key da empresa e o
+# pessoal a sua, sem que uma vaze para a outra (e sem "monitorar" a pessoal).
+# Na primeira leitura de um workspace sem arquivo, herda a config global antiga
+# (migração sem quebra) e garante os provedores padrão.
+
+def _workspace_ai_file(ws_id: str | None = None) -> Path:
+    ws = ws_id or get_active_workspace_id()
+    ws_dir = WORKSPACES_DIR / ws
+    ws_dir.mkdir(parents=True, exist_ok=True)
+    return ws_dir / "ai.json"
+
+
+def _default_ai_payload() -> dict:
+    global_cfg = load_config()
+    providers = list(global_cfg.get("ai_providers", []))
+    try:
+        # import tardio: providers importa config (evita ciclo)
+        from relay.ai.providers import merge_missing_defaults
+        providers = merge_missing_defaults(providers)
+    except Exception:  # noqa: BLE001
+        pass
+    active = global_cfg.get("active_ai_provider")
+    ids = {p.get("id") for p in providers}
+    if active not in ids:
+        active = providers[0]["id"] if providers else None
+    return {"providers": providers, "active": active}
+
+
+def _load_workspace_ai(ws_id: str | None = None) -> dict:
+    arquivo = _workspace_ai_file(ws_id)
+    if arquivo.exists():
+        try:
+            dados = json.loads(arquivo.read_text())
+            if isinstance(dados, dict):
+                dados.setdefault("providers", [])
+                dados.setdefault("active", None)
+                return dados
+        except (json.JSONDecodeError, OSError):
+            pass
+    dados = _default_ai_payload()
+    try:
+        arquivo.write_text(json.dumps(dados, indent=2))
+        import os
+
+        os.chmod(arquivo, 0o600)
+    except OSError:
+        pass
+    return dados
+
+
+def _save_workspace_ai(dados: dict, ws_id: str | None = None) -> None:
+    arquivo = _workspace_ai_file(ws_id)
+    arquivo.write_text(json.dumps(dados, indent=2))
+    try:
+        # Contém chaves de API: só o dono lê/escreve.
+        import os
+
+        os.chmod(arquivo, 0o600)
+    except OSError:
+        pass
+
 
 def list_ai_providers() -> list[dict]:
-    cfg = load_config()
-    return cfg.get("ai_providers", [])
+    return _load_workspace_ai().get("providers", [])
 
 
 def get_active_ai_provider() -> dict | None:
-    cfg = load_config()
-    active_id = cfg.get("active_ai_provider")
-    for p in cfg.get("ai_providers", []):
+    dados = _load_workspace_ai()
+    active_id = dados.get("active")
+    for p in dados.get("providers", []):
         if p.get("id") == active_id:
             return p
-    providers = cfg.get("ai_providers", [])
+    providers = dados.get("providers", [])
     return providers[0] if providers else None
 
 
@@ -276,22 +337,20 @@ def _invalidate_ai_caches():
 
 
 def save_ai_providers(providers: list[dict], active_id: str | None = None):
-    cfg = load_config()
-    cfg["ai_providers"] = providers
+    dados = _load_workspace_ai()
+    dados["providers"] = providers
     if active_id is not None:
-        cfg["active_ai_provider"] = active_id
-    elif active_id is None and not any(
-        p.get("id") == cfg.get("active_ai_provider") for p in providers
-    ):
-        cfg["active_ai_provider"] = providers[0]["id"] if providers else None
-    save_config(cfg)
+        dados["active"] = active_id
+    elif dados.get("active") not in {p.get("id") for p in providers}:
+        dados["active"] = providers[0]["id"] if providers else None
+    _save_workspace_ai(dados)
     _invalidate_ai_caches()
 
 
 def set_active_ai_provider(provider_id: str):
-    cfg = load_config()
-    cfg["active_ai_provider"] = provider_id
-    save_config(cfg)
+    dados = _load_workspace_ai()
+    dados["active"] = provider_id
+    _save_workspace_ai(dados)
     _invalidate_ai_caches()
 
 

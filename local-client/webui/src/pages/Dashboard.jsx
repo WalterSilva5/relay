@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getMetrics, getActivity, getProjects, getDigest, postBulletList } from '../api'
+import { getMetrics, getActivity, getProjects, getDigest, postBulletList, getDailyBriefings, runDailyStartup } from '../api'
 import { t } from '../i18n'
 import Icon from '../components/Icon.jsx'
 import {
@@ -74,6 +74,23 @@ export default function Dashboard() {
     }
   }
   const [loading, setLoading] = useState(true)
+  // Relatórios automáticos do dia (resumo de ontem por projeto)
+  const [briefings, setBriefings] = useState([])
+  const [briefLoading, setBriefLoading] = useState(false)
+  const carregarBriefings = () =>
+    getDailyBriefings()
+      .then((d) => setBriefings(d.items || []))
+      .catch(() => {})
+  const gerarRelatorios = () => {
+    setBriefLoading(true)
+    runDailyStartup(true)
+      .then(() => {
+        toast?.({ title: t('Gerando os relatórios do dia…'), tone: 'info' })
+        setTimeout(carregarBriefings, 4000)
+      })
+      .catch((e) => setError(String(e.response?.data?.detail || e.message || e)))
+      .finally(() => setTimeout(() => setBriefLoading(false), 4000))
+  }
   const nav = useNavigate()
 
   const runDigest = () => {
@@ -93,6 +110,7 @@ export default function Dashboard() {
       })
       .catch((e) => setError(String(e.message || e)))
       .finally(() => setLoading(false))
+    carregarBriefings()
   }, [])
 
   const s = metrics?.summary || {}
@@ -174,6 +192,34 @@ export default function Dashboard() {
             </Button>
           )}
         />
+      </Card>
+
+      <Card>
+        <CardHeader
+          title={t('Relatórios do dia')}
+          description={t('Resumo de ontem por projeto — gerado automaticamente na primeira abertura do dia.')}
+          action={(
+            <Button variant="secondary" onClick={gerarRelatorios} loading={briefLoading} disabled={briefLoading}>
+              {t('Gerar agora')}
+            </Button>
+          )}
+        />
+        {briefings.length === 0 ? (
+          <p className="mt-3 text-sm text-fg-muted">
+            {t('Ainda não há resumo de ontem neste workspace. Use “Gerar agora” para produzir.')}
+          </p>
+        ) : (
+          <div className="mt-3 space-y-3">
+            {briefings.map((b) => (
+              <div key={b.id} className="rounded-md border border-border bg-surface-2 px-3 py-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                  {b.projectKey}{b.projectName ? ` — ${b.projectName}` : ''}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-fg">{b.summary}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
 
       <Dialog open={bulletOpen} onOpenChange={setBulletOpen} title={t('Bullet list do dia')} size="lg">

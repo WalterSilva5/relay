@@ -514,6 +514,31 @@ class ProjectFollowupNote(Base):
     )
 
 
+class ProjectDailyBriefing(Base):
+    """Resumo do dia anterior por projeto (gerado no início do dia).
+
+    Fatos do banco (cards movidos/criados/concluídos, comentários, dailies)
+    viram um texto curto — com IA quando há provedor, heurístico sem ele.
+    Um por projeto/dia; gerado automaticamente na primeira abertura do dia.
+    """
+
+    __tablename__ = "project_daily_briefings"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    date = Column(String(10), nullable=False)  # AAAA-MM-DD (o dia analisado)
+    facts_json = Column(Text, default="{}")
+    summary = Column(Text, default="")
+    engine = Column(String(16), default="heuristic")  # llm | heuristic | empty
+    model = Column(String(255), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "date", name="uq_project_daily_briefing"),
+    )
+
+
 class TaskChecklist(Base):
     __tablename__ = "task_checklist"
 

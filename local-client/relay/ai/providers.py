@@ -34,6 +34,15 @@ DEFAULT_PROVIDERS = [
         "model": "deepseek-v4-pro",
     },
     {
+        "id": "claude-code",
+        "name": "Claude Code (assinatura)",
+        "kind": "claude-cli",
+        "base_url": "",
+        "api_key": "",
+        # vazio = modelo padrão da assinatura; aceita sonnet/opus/haiku
+        "model": "",
+    },
+    {
         "id": "openai",
         "name": "OpenAI",
         "base_url": "https://api.openai.com/v1",
@@ -145,7 +154,11 @@ _MODEL_CACHE: dict = {}
 
 def build_chat_model(provider: dict | None = None, temperature: float = 0.3,
                      timeout: int = 120):
-    """Constrói (ou reusa do cache) um ChatOpenAI a partir do provedor ativo.
+    """Constrói (ou reusa do cache) o chat model do provedor ativo.
+
+    Suporta dois tipos:
+    - `openai` (padrão): qualquer endpoint compatível (`/v1/chat/completions`);
+    - `claude-cli`: assinatura Claude Code via `claude -p` (sem API key).
 
     Import de langchain feito aqui dentro para não pesar o boot do app.
     """
@@ -154,6 +167,16 @@ def build_chat_model(provider: dict | None = None, temperature: float = 0.3,
         raise ProviderNotConfigured(
             "Nenhum provedor de IA configurado. Configure em Configurações."
         )
+    if provider.get("kind") == "claude-cli":
+        from relay.ai.claude_cli import ClaudeCliChatModel
+
+        key = ("cli", provider.get("command") or "", provider.get("model") or "", int(timeout))
+        cached = _MODEL_CACHE.get(key)
+        if cached is not None:
+            return cached
+        modelo = ClaudeCliChatModel(provider, temperature=temperature, timeout=timeout)
+        _MODEL_CACHE[key] = modelo
+        return modelo
     if not provider.get("model"):
         raise ProviderNotConfigured(
             f"O provedor '{provider.get('name')}' está sem modelo definido."
@@ -212,6 +235,20 @@ def listar_modelos(provider: dict) -> tuple[bool, str, list[str]]:
     import urllib.error
     import urllib.request
 
+    if provider.get("kind") == "claude-cli":
+        from relay.ai.claude_cli import MODEL_ALIASES, status
+
+        estado = status(provider.get("command"))
+        if not estado["found"]:
+            return False, estado["message"], []
+        modelos = [a for a in MODEL_ALIASES if a]
+        return (
+            True,
+            f"CLI encontrado ({estado.get('version') or 'versão desconhecida'}). "
+            "Modelo vazio = padrão da assinatura.",
+            modelos,
+        )
+
     base = (provider.get("base_url") or "").rstrip("/")
     if not base:
         return False, "base_url vazia", []
@@ -255,6 +292,18 @@ def verificar_modelo(provider: dict, modelo: str) -> tuple[bool, str]:
     import json
     import urllib.error
     import urllib.request
+
+    if provider.get("kind") == "claude-cli":
+        from relay.ai.claude_cli import run_prompt
+
+        alvo = dict(provider)
+        if (modelo or "").strip():
+            alvo["model"] = modelo.strip()
+        try:
+            texto = run_prompt(alvo, "Responda apenas: ok", timeout=90).strip()
+            return True, (texto[:80] or "respondeu")
+        except Exception as e:  # noqa: BLE001
+            return False, str(e)[:300]
 
     base = (provider.get("base_url") or "").rstrip("/")
     if not base:

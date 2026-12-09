@@ -20,6 +20,15 @@ def main():
 
     init_db(get_workspace_db_path(get_active_workspace_id()))
 
+    # Relatórios do dia: gerados automaticamente na primeira abertura do dia
+    # (thread em background; não atrasa o servidor subir).
+    try:
+        from relay.daily_startup import start_if_needed
+
+        start_if_needed()
+    except Exception:  # noqa: BLE001
+        pass
+
     import uvicorn
 
     from relay.api.app import app

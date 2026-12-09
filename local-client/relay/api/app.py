@@ -3368,6 +3368,45 @@ def project_metrics_daily_summary_save(project_id: int, body: DailySummarySave, 
         raise HTTPException(400, str(e))
 
 
+@app.get("/api/daily-briefings")
+def daily_briefings(date: str | None = None, projectId: int | None = None,
+                    s: Session = Depends(db)):
+    """Resumo do dia anterior por projeto (gerado no início do dia).
+
+    Sem `date`, devolve o dia anterior. `?refresh=true` não existe aqui de
+    propósito: regenerar é `POST /api/daily-startup/run` (força todos).
+    """
+    from datetime import date as _date, timedelta as _td
+
+    from relay.daily_briefing import get_briefings
+
+    if date:
+        try:
+            dia = _date.fromisoformat(date)
+        except ValueError:
+            raise HTTPException(400, "Data inválida (use AAAA-MM-DD)")
+    else:
+        dia = _date.today() - _td(days=1)
+    return {"date": dia.isoformat(), "items": get_briefings(s, dia, projectId)}
+
+
+@app.get("/api/daily-startup/status")
+def daily_startup_status():
+    """Estado da rotina de início do dia no workspace ativo."""
+    from relay.daily_startup import status
+
+    return status()
+
+
+@app.post("/api/daily-startup/run")
+def daily_startup_run(body: dict | None = None):
+    """Dispara a rotina do dia em background (força com {"force": true})."""
+    from relay.daily_startup import start_async
+
+    force = bool((body or {}).get("force"))
+    return start_async(force=force)
+
+
 @app.get("/api/projects/{project_id}/followup")
 def project_followup(project_id: int, refresh: bool = False, s: Session = Depends(db)):
     """Acompanhamento geral do dia gerado por IA (gera na primeira leitura do dia).
@@ -4950,11 +4989,20 @@ def list_workspaces_ep():
 def set_active_workspace_ep(body: dict):
     from relay.config import get_workspace_db_path, set_active_workspace
     from relay.db.models import switch_db
+    from relay.config import _invalidate_ai_caches
     ws_id = body.get("id")
     if not ws_id:
         raise HTTPException(status_code=400, detail="id é obrigatório")
     set_active_workspace(ws_id)
     switch_db(get_workspace_db_path(ws_id))
+    # A IA é configurada por workspace: o modelo/CLI em cache é do anterior.
+    _invalidate_ai_caches()
+    # Relatórios do dia do workspace recém-ativado (se ainda não rodaram).
+    try:
+        from relay.daily_startup import start_if_needed
+        start_if_needed(delay=2.0)
+    except Exception:  # noqa: BLE001
+        pass
     return {"ok": True, "active": ws_id}
 
 
@@ -5156,18 +5204,32 @@ class SettingsUpdate(BaseModel):
 def _settings_dict() -> dict:
     from relay.config import (
         get_active_ai_provider,
+        get_active_workspace_id,
         get_language,
         list_ai_providers,
+        list_workspaces,
         load_config,
     )
     from relay.config import get_meeting_context_limits
 
     cron = load_config().get("settings", {}).get("transcricoes", {})
     active = get_active_ai_provider()
+    ws_id = get_active_workspace_id()
+    ws_nome = next((w.get("name") for w in list_workspaces() if w.get("id") == ws_id), ws_id)
+    cli = None
+    try:
+        from relay.ai.claude_cli import status as cli_status
+
+        cli = cli_status((active or {}).get("command"))
+    except Exception:  # noqa: BLE001
+        cli = None
     return {
         "language": get_language(),
+        "workspaceId": ws_id,
+        "workspaceName": ws_nome,
         "aiProviders": list_ai_providers(),
         "activeProviderId": active["id"] if active else None,
+        "claudeCli": cli,
         "whisperModel": cron.get("whisper_model", "small"),
         # quanto do projeto entra no contexto do copiloto de reunião
         "meetingContext": get_meeting_context_limits(),

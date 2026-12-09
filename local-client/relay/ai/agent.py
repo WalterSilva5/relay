@@ -55,7 +55,20 @@ def run_agent(messages: list[dict], profile: str | None = None) -> str:
 
     messages: lista de {"role": "user"|"assistant", "content": str}
     profile: id do perfil (estrategista|tutor|revisor); padrão = estrategista.
+
+    Provedor Claude Code (CLI): o CLI não expõe function-calling, então a
+    resposta é gerada em texto, sem ferramentas (board, memória, etc.). Para o
+    agente completo, use um provedor OpenAI-compatível.
     """
+    provider = get_active_ai_provider() or {}
+    if provider.get("kind") == "claude-cli":
+        from relay.ai.llm import invoke_text
+
+        prompt = SYSTEM_PROMPT + "\n\n" + find_profile(profile)["system"]
+        lc_messages = [("system", prompt)] + [
+            (m["role"], m["content"]) for m in messages
+        ]
+        return invoke_text(lc_messages, temperature=0.3, timeout=180)
     agent = build_agent(profile=profile)
     lc_messages = [(m["role"], m["content"]) for m in messages]
     result = agent.invoke({"messages": lc_messages})

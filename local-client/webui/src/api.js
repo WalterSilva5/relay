@@ -339,6 +339,12 @@ export const reviewExportUrl = (projectId, id) =>
 // Análise de reunião com o contexto do projeto
 // Gravação ao vivo (hotkey/tray ou botão) — com escolha de contexto
 export const getLiveStatus = () => api.get('/recordings/live/status').then((r) => r.data)
+// Relatórios automáticos do início do dia (resumo de ontem por projeto)
+export const getDailyBriefings = (params = {}) =>
+  api.get('/daily-briefings', { params }).then((r) => r.data)
+export const getDailyStartupStatus = () => api.get('/daily-startup/status').then((r) => r.data)
+export const runDailyStartup = (force = false) =>
+  api.post('/daily-startup/run', { force }).then((r) => r.data)
 export const startLiveRecording = (body = {}) =>
   api.post('/recordings/live/start', body).then((r) => r.data)
 export const stopLiveRecording = () => api.post('/recordings/live/stop', {}).then((r) => r.data)
