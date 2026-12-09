@@ -250,8 +250,8 @@ def set_language(code: str):
 # Cada workspace tem a sua própria configuração de IA (`<workspace>/ai.json`).
 # Assim o workspace do trabalho pode usar a assinatura/API key da empresa e o
 # pessoal a sua, sem que uma vaze para a outra (e sem "monitorar" a pessoal).
-# Na primeira leitura de um workspace sem arquivo, herda a config global antiga
-# (migração sem quebra) e garante os provedores padrão.
+# Workspace novo NÃO herda a configuração global: nasce com os provedores
+# padrão (sem chave), para nenhuma chave de outro workspace vazar.
 
 def _workspace_ai_file(ws_id: str | None = None) -> Path:
     ws = ws_id or get_active_workspace_id()
@@ -261,19 +261,40 @@ def _workspace_ai_file(ws_id: str | None = None) -> Path:
 
 
 def _default_ai_payload() -> dict:
-    global_cfg = load_config()
-    providers = list(global_cfg.get("ai_providers", []))
+    """Semente de um workspace novo: provedores padrão, nenhuma chave.
+
+    Não copia a config global (era assim que a chave do trabalho aparecia em
+    workspace pessoal recém-criado). A configuração é explicitamente por
+    workspace.
+    """
+    providers: list[dict] = []
     try:
         # import tardio: providers importa config (evita ciclo)
         from relay.ai.providers import merge_missing_defaults
-        providers = merge_missing_defaults(providers)
+
+        providers = merge_missing_defaults([])
     except Exception:  # noqa: BLE001
         pass
-    active = global_cfg.get("active_ai_provider")
-    ids = {p.get("id") for p in providers}
-    if active not in ids:
-        active = providers[0]["id"] if providers else None
+    for p in providers:
+        # nunca carrega segredo de outro lugar
+        p["api_key"] = ""
+    active = providers[0]["id"] if providers else None
     return {"providers": providers, "active": active}
+
+
+def _limpar_global_uma_vez() -> None:
+    """Remove as chaves de IA da config global (agora tudo é por workspace).
+
+    Sem isso, a config global continuaria guardando a chave do trabalho — e
+    qualquer rotina que a lesse (ou um workspace antigo) poderia reexpor.
+    """
+    cfg = load_config()
+    if "ai_providers" not in cfg and "active_ai_provider" not in cfg:
+        return
+    cfg.pop("ai_providers", None)
+    cfg.pop("active_ai_provider", None)
+    cfg.setdefault("settings", {})["ai_por_workspace"] = True
+    save_config(cfg)
 
 
 def _load_workspace_ai(ws_id: str | None = None) -> dict:
@@ -284,6 +305,7 @@ def _load_workspace_ai(ws_id: str | None = None) -> dict:
             if isinstance(dados, dict):
                 dados.setdefault("providers", [])
                 dados.setdefault("active", None)
+                _limpar_global_uma_vez()
                 return dados
         except (json.JSONDecodeError, OSError):
             pass
@@ -295,6 +317,7 @@ def _load_workspace_ai(ws_id: str | None = None) -> dict:
         os.chmod(arquivo, 0o600)
     except OSError:
         pass
+    _limpar_global_uma_vez()
     return dados
 
 

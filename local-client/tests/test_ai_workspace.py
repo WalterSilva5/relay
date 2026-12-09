@@ -48,11 +48,11 @@ def test_cada_workspace_tem_provedores_proprios(cfg_tmp):
     assert json.loads(b_file.read_text())["providers"][0]["id"] == "pessoal"
 
 
-def test_workspace_novo_herda_config_global(cfg_tmp):
-    # Config global antiga (antes da separação por workspace)
+def test_workspace_novo_nao_herda_chaves(cfg_tmp):
+    # Config global antiga (antes da separação por workspace) com chave
     global_cfg = config.load_config()
     global_cfg["ai_providers"] = [
-        {"id": "antigo", "name": "Antigo", "base_url": "http://old/v1", "api_key": "k", "model": "m"}
+        {"id": "antigo", "name": "Antigo", "base_url": "http://old/v1", "api_key": "k-do-trabalho", "model": "m"}
     ]
     global_cfg["active_ai_provider"] = "antigo"
     config.save_config(global_cfg)
@@ -61,7 +61,13 @@ def test_workspace_novo_herda_config_global(cfg_tmp):
     config.set_active_workspace(ws["id"])
 
     ids = [p["id"] for p in config.list_ai_providers()]
-    assert "antigo" in ids
-    # e o provedor Claude Code (assinatura) entra como padrão
+    # não herda o provedor (nem a chave) de outro workspace
+    assert "antigo" not in ids
+    assert all(not p.get("api_key") for p in config.list_ai_providers())
+    # mas recebe os provedores padrão, inclusive Claude Code (assinatura)
     assert "claude-code" in ids
-    assert config.get_active_ai_provider()["id"] == "antigo"
+
+    # a config global deixa de guardar a chave
+    global_depois = config.load_config()
+    assert "ai_providers" not in global_depois
+    assert "active_ai_provider" not in global_depois
