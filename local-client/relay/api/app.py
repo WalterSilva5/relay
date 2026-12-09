@@ -3447,6 +3447,22 @@ def put_daily_routine(body: DailyRoutineBody):
     return {**status(), "config": cfg, "budget": get_ai_budget()}
 
 
+@app.get("/api/day-closing")
+def get_day_closing():
+    """Estado do encerramento do dia (lembretes após as 18h)."""
+    from relay.day_closing import status
+
+    return status()
+
+
+@app.post("/api/day-closing")
+def post_day_closing(body: dict | None = None):
+    """Encerra o dia no workspace ativo (para os lembretes até amanhã)."""
+    from relay.day_closing import close
+
+    return close(note=str((body or {}).get("note") or ""))
+
+
 @app.post("/api/daily-routine/run")
 def daily_routine_run(body: dict | None = None):
     """Roda uma ação da rotina agora (`reports` ou `pdf`)."""

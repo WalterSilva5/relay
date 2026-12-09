@@ -30,6 +30,7 @@ import Calendario from './pages/Calendario.jsx'
 import { getActiveProjectId } from './components/ProjectSelector.jsx'
 import PendingTodosReminder from './components/PendingTodosReminder.jsx'
 import CoachTip from './components/CoachTip.jsx'
+import DayClosingDialog from './components/DayClosingDialog.jsx'
 import { getPendingTodos, getProjects, getWorkspaces } from './api'
 import { t } from './i18n'
 import AppShell from './shell/AppShell.jsx'
@@ -94,6 +95,7 @@ export default function App() {
         </Routes>
         <PendingTodosReminder />
         <CoachTip />
+        <DayClosingDialog />
       </AppShell>
     </ToastProvider>
   )

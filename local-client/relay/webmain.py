@@ -34,6 +34,12 @@ def main():
         start_scheduler()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from relay.day_closing import start_scheduler as start_day_closing
+
+        start_day_closing()
+    except Exception:  # noqa: BLE001
+        pass
 
     import uvicorn
 

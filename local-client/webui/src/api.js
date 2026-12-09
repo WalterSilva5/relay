@@ -353,6 +353,9 @@ export const saveDailyRoutine = (body) =>
   api.put('/settings/daily-routine', body).then((r) => r.data)
 export const runDailyRoutine = (action) =>
   api.post('/daily-routine/run', { action }).then((r) => r.data)
+// Encerramento do dia (lembretes após as 18h)
+export const getDayClosing = () => api.get('/day-closing').then((r) => r.data)
+export const closeDay = (note = '') => api.post('/day-closing', { note }).then((r) => r.data)
 export const startLiveRecording = (body = {}) =>
   api.post('/recordings/live/start', body).then((r) => r.data)
 export const stopLiveRecording = () => api.post('/recordings/live/stop', {}).then((r) => r.data)
