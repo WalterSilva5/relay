@@ -3407,6 +3407,57 @@ def daily_startup_run(body: dict | None = None):
     return start_async(force=force)
 
 
+# ---------------------------------------------------------------------------
+# Uso de IA e rotina agendada
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/ai/usage")
+def ai_usage(days: int = 7):
+    """Telemetria local: tokens por dia, hora, feature e modelo + teto diário."""
+    from relay.ai.usage import resumo
+
+    return resumo(dias=max(1, min(int(days or 7), 90)))
+
+
+@app.get("/api/settings/daily-routine")
+def get_daily_routine():
+    from relay.config import get_ai_budget
+    from relay.daily_routine import status
+
+    return {**status(), "budget": get_ai_budget()}
+
+
+class DailyRoutineBody(BaseModel):
+    enabled: Optional[bool] = None
+    reports: Optional[str] = None
+    pdf: Optional[str] = None
+    dailyTokens: Optional[int] = None
+    warnPct: Optional[int] = None
+
+
+@app.put("/api/settings/daily-routine")
+def put_daily_routine(body: DailyRoutineBody):
+    from relay.config import get_ai_budget, set_ai_budget
+    from relay.daily_routine import set_config, status
+
+    cfg = set_config(enabled=body.enabled, reports=body.reports, pdf=body.pdf)
+    if body.dailyTokens is not None or body.warnPct is not None:
+        set_ai_budget(body.dailyTokens, body.warnPct)
+    return {**status(), "config": cfg, "budget": get_ai_budget()}
+
+
+@app.post("/api/daily-routine/run")
+def daily_routine_run(body: dict | None = None):
+    """Roda uma ação da rotina agora (`reports` ou `pdf`)."""
+    from relay.daily_routine import run_action
+
+    acao = str((body or {}).get("action") or "").strip()
+    if acao not in ("reports", "pdf"):
+        raise HTTPException(400, "action deve ser 'reports' ou 'pdf'")
+    return run_action(acao)
+
+
 @app.get("/api/projects/{project_id}/followup")
 def project_followup(project_id: int, refresh: bool = False, s: Session = Depends(db)):
     """Acompanhamento geral do dia gerado por IA (gera na primeira leitura do dia).

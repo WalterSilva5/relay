@@ -24,7 +24,8 @@ def _fake_cli(tmp_path, versao="9.9.9 (Claude Code)", erro=False):
         "    resultado = json.dumps({'ok': True})\n"
         "else:\n"
         "    resultado = 'resposta do cli'\n"
-        "print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'result': resultado}))\n",
+        "print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'result': resultado,"
+        " 'usage': {'input_tokens': 11, 'output_tokens': 5}, 'duration_ms': 900}))\n",
         encoding="utf-8",
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
@@ -70,6 +71,9 @@ def test_build_model_invoca_cli(tmp_path, monkeypatch):
     assert modelo.model_name.startswith("claude-cli:")
     resp = modelo.invoke([("user", "oi")])
     assert resp.content == "resposta do cli"
+    assert resp.usage_metadata["input_tokens"] == 11
+    assert resp.usage_metadata["output_tokens"] == 5
+    assert resp.usage_metadata["total_tokens"] == 16
 
 
 def test_structured_output_pede_json(tmp_path):

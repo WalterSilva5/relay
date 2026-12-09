@@ -37,9 +37,10 @@ def _facts(session, project_id: int | None, dia: str, manual: dict) -> dict:
     """Fatos do dia: board, apontamentos, dailies e contexto manual."""
     from relay.db.models import ActivityLog, BoardColumn, Project, ProjectDailyEntry, Task, TimeLog
 
+    from relay.timeutil import limites_utc
+
     alvo = _dt.strptime(dia, "%Y-%m-%d").date()
-    inicio = _dt(alvo.year, alvo.month, alvo.day)
-    fim = inicio + timedelta(days=1)
+    inicio, fim = limites_utc(alvo, alvo)
 
     q = session.query(Task).filter(Task.deleted_at.is_(None), Task.is_local.is_(False))
     if project_id is not None:

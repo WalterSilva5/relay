@@ -3,13 +3,14 @@ import {
   getCoachConfig, getSettings, putCoachConfig, updateSettings,
   createBackup, listBackups, backupDownloadUrl,
   testAiConnection, listAiModels, verifyAiModel,
+  getAiUsage, getDailyRoutine, saveDailyRoutine, runDailyRoutine,
 } from '../api'
 import { getTheme, applyTheme, getEffectiveTheme, getAutoConfig, setAutoConfig, syncAutoTheme } from '../theme'
 import { t, tf } from '../i18n'
 import Icon from '../components/Icon'
 import {
   Badge, Button, Card, CardHeader, Dialog, Field, Input, PageHeader,
-  SectionTitle, SegmentedControl, Select, Skeleton, Switch, useToast,
+  Progress, SectionTitle, SegmentedControl, Select, Skeleton, Switch, useToast,
 } from '../ui'
 
 export default function Configuracoes() {
@@ -28,6 +29,11 @@ export default function Configuracoes() {
   const [tema, setTema] = useState(getTheme())
   const [temaEfetivo, setTemaEfetivo] = useState(() => getEffectiveTheme())
   const [autoCfg, setAutoCfgState] = useState(() => getAutoConfig())
+  // Rotina agendada (relatórios/PDF) e uso de IA
+  const [rotina, setRotina] = useState(null)
+  const [uso, setUso] = useState(null)
+  const [salvandoRotina, setSalvandoRotina] = useState(false)
+  const [rodandoAcao, setRodandoAcao] = useState('')
 
   useEffect(() => {
     // Acompanha trocas do SO quando a preferência é "sistema".
@@ -87,6 +93,55 @@ export default function Configuracoes() {
     setAutoCfgState(novo)
     syncAutoTheme({ force: true })
     setTemaEfetivo(getEffectiveTheme())
+  }
+
+  const carregarUso = () => getAiUsage(7).then(setUso).catch(() => {})
+
+  useEffect(() => {
+    getDailyRoutine().then(setRotina).catch(() => {})
+    carregarUso()
+  }, [])
+
+  const mudarRotina = (patch) => setRotina((atual) => atual ? {
+    ...atual,
+    config: { ...atual.config, ...(patch.config || {}) },
+    budget: { ...atual.budget, ...(patch.budget || {}) },
+  } : atual)
+
+  const salvarRotina = async () => {
+    if (!rotina) return
+    setSalvandoRotina(true)
+    try {
+      const d = await saveDailyRoutine({
+        enabled: rotina.config.enabled,
+        reports: rotina.config.reports,
+        pdf: rotina.config.pdf,
+        dailyTokens: Number(rotina.budget?.dailyTokens || 0),
+      })
+      setRotina(d)
+      carregarUso()
+      toast?.({ title: t('Rotina salva.'), tone: 'success' })
+    } catch (e) {
+      setError(String(e.response?.data?.detail || e.message || e))
+    } finally {
+      setSalvandoRotina(false)
+    }
+  }
+
+  const rodarAgora = async (action) => {
+    if (rodandoAcao) return
+    setRodandoAcao(action)
+    try {
+      await runDailyRoutine(action)
+      toast?.({ title: action === 'pdf' ? t('PDFs gerados na home.') : t('Relatórios gerados.'), tone: 'success' })
+      const d = await getDailyRoutine()
+      setRotina(d)
+      carregarUso()
+    } catch (e) {
+      setError(String(e.response?.data?.detail || e.message || e))
+    } finally {
+      setRodandoAcao('')
+    }
   }
   // backup do banco (quem copia é a API; a tela só dispara e mostra)
   const [backupando, setBackupando] = useState(false)
@@ -263,6 +318,7 @@ export default function Configuracoes() {
   }
 
   const current = settings.aiProviders.find((p) => p.id === selectedProviderId) || settings.aiProviders[0]
+  const maxHora = Math.max(1, ...((uso && uso.hours) || [0]))
 
   return (
     <div className="space-y-6">
@@ -321,6 +377,131 @@ export default function Configuracoes() {
             ? t('Automático alterna pelo horário; o botão do topo continua trocando na hora (o próximo horário reaplica o automático).')
             : t('Sistema segue o tema do computador automaticamente.')}
         </p>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title={t('Rotina do dia')}
+          description={t('Gera os relatórios e o PDF de métricas automaticamente nos horários abaixo (o app precisa estar aberto).')}
+        />
+        {!rotina ? (
+          <Skeleton w="w-2/3" h="h-9" />
+        ) : (
+          <div className="mt-3 space-y-3">
+            <Switch
+              label={t('Rotina ativa')}
+              checked={!!rotina.config.enabled}
+              onCheckedChange={(v) => mudarRotina({ config: { enabled: v } })}
+            />
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label={t('Relatórios (resumo de ontem + acompanhamento)')}>
+                <Input
+                  type="time"
+                  value={rotina.config.reports}
+                  onChange={(e) => mudarRotina({ config: { reports: e.target.value } })}
+                />
+              </Field>
+              <Field label={t('PDF de métricas')}>
+                <Input
+                  type="time"
+                  value={rotina.config.pdf}
+                  onChange={(e) => mudarRotina({ config: { pdf: e.target.value } })}
+                />
+              </Field>
+              <Field label={t('Teto diário de tokens (0 = sem teto)')}>
+                <Input
+                  type="number"
+                  min="0"
+                  step="1000"
+                  value={rotina.budget?.dailyTokens ?? 0}
+                  onChange={(e) => mudarRotina({ budget: { dailyTokens: Number(e.target.value) } })}
+                />
+              </Field>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={salvarRotina} loading={salvandoRotina} disabled={salvandoRotina}>
+                {t('Salvar rotina')}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => rodarAgora('reports')}
+                loading={rodandoAcao === 'reports'}
+                disabled={!!rodandoAcao}
+              >
+                {t('Gerar relatórios agora')}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => rodarAgora('pdf')}
+                loading={rodandoAcao === 'pdf'}
+                disabled={!!rodandoAcao}
+              >
+                {t('Gerar PDF agora')}
+              </Button>
+            </div>
+            <p className="text-xs text-fg-muted">
+              {rotina.done?.reports
+                ? tf('Relatórios já gerados hoje às {hora}.', { hora: (rotina.done.reports || '').slice(11, 16) })
+                : t('Relatórios ainda não gerados hoje.')}
+              {' '}
+              {rotina.done?.pdf
+                ? tf('PDF gerado hoje às {hora}.', { hora: (rotina.done.pdf || '').slice(11, 16) })
+                : t('PDF ainda não gerado hoje.')}
+            </p>
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader
+          title={t('Uso de IA')}
+          description={t('Tokens por dia e por hora neste workspace. Mede cadência e custo; não guarda prompts.')}
+          action={uso ? <Badge variant={uso.budget?.over ? 'danger' : uso.budget?.warn ? 'warning' : 'accent'}>{tf('{n} tokens hoje', { n: uso.today ?? 0 })}</Badge> : null}
+        />
+        {!uso ? (
+          <Skeleton w="w-2/3" h="h-9" />
+        ) : (
+          <div className="mt-3 space-y-3">
+            {uso.budget?.limit > 0 && (
+              <div>
+                <Progress
+                  value={Math.min(100, uso.budget.pct || 0)}
+                  tone={uso.budget.over ? 'danger' : uso.budget.warn ? 'warning' : 'accent'}
+                  label={t('Teto diário')}
+                />
+                <p className="mt-1 text-xs text-fg-muted">
+                  {tf('{usado} de {limite} tokens hoje ({pct}%).', {
+                    usado: uso.budget.used, limite: uso.budget.limit, pct: uso.budget.pct,
+                  })}
+                </p>
+              </div>
+            )}
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{t('Hoje, por hora')}</p>
+              <div className="mt-1 flex h-16 items-end gap-0.5" aria-hidden="true">
+                {(uso.hours || []).map((v, h) => (
+                  <div
+                    key={h}
+                    title={`${String(h).padStart(2, '0')}h: ${v} tokens`}
+                    className={`flex-1 rounded-sm ${v ? 'bg-accent' : 'bg-surface-2'}`}
+                    style={{ height: `${v ? Math.max(6, Math.round((v / maxHora) * 100)) : 4}%` }}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="grid gap-1 sm:grid-cols-2">
+              {(uso.features || []).slice(0, 8).map((f) => (
+                <div key={f.feature} className="flex items-center justify-between text-xs">
+                  <span className="truncate text-fg-muted">{f.feature}</span>
+                  <span className="tabular-nums text-fg">{f.total}</span>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-fg-muted">
+              {tf('Últimos 7 dias: {n} tokens.', { n: uso.total ?? 0 })}
+            </p>
+          </div>
+        )}
       </Card>
 
       <Card>

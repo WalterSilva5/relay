@@ -345,6 +345,14 @@ export const getDailyBriefings = (params = {}) =>
 export const getDailyStartupStatus = () => api.get('/daily-startup/status').then((r) => r.data)
 export const runDailyStartup = (force = false) =>
   api.post('/daily-startup/run', { force }).then((r) => r.data)
+// Uso de IA (telemetria local) e rotina agendada
+export const getAiUsage = (days = 7) =>
+  api.get('/ai/usage', { params: { days } }).then((r) => r.data)
+export const getDailyRoutine = () => api.get('/settings/daily-routine').then((r) => r.data)
+export const saveDailyRoutine = (body) =>
+  api.put('/settings/daily-routine', body).then((r) => r.data)
+export const runDailyRoutine = (action) =>
+  api.post('/daily-routine/run', { action }).then((r) => r.data)
 export const startLiveRecording = (body = {}) =>
   api.post('/recordings/live/start', body).then((r) => r.data)
 export const stopLiveRecording = () => api.post('/recordings/live/stop', {}).then((r) => r.data)

@@ -28,6 +28,12 @@ def main():
         start_if_needed()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from relay.daily_routine import start_scheduler
+
+        start_scheduler()
+    except Exception:  # noqa: BLE001
+        pass
 
     import uvicorn
 

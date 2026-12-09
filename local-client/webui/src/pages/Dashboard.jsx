@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getMetrics, getActivity, getProjects, getDigest, postBulletList, getDailyBriefings, runDailyStartup } from '../api'
-import { t } from '../i18n'
+import { getMetrics, getActivity, getProjects, getDigest, postBulletList, getDailyBriefings, runDailyStartup, getAiUsage } from '../api'
+import { t, tf } from '../i18n'
 import Icon from '../components/Icon.jsx'
 import {
-  Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, Input, PageHeader, Select, Skeleton, StatCard, Textarea,
+  Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, Input, PageHeader, Progress, Select, Skeleton, StatCard, Textarea,
   useToast,
 } from '../ui'
 
@@ -77,6 +77,7 @@ export default function Dashboard() {
   // Relatórios automáticos do dia (resumo de ontem por projeto)
   const [briefings, setBriefings] = useState([])
   const [briefLoading, setBriefLoading] = useState(false)
+  const [uso, setUso] = useState(null)
   const carregarBriefings = () =>
     getDailyBriefings()
       .then((d) => setBriefings(d.items || []))
@@ -111,6 +112,7 @@ export default function Dashboard() {
       .catch((e) => setError(String(e.message || e)))
       .finally(() => setLoading(false))
     carregarBriefings()
+    getAiUsage(7).then(setUso).catch(() => {})
   }, [])
 
   const s = metrics?.summary || {}
@@ -221,6 +223,37 @@ export default function Dashboard() {
           </div>
         )}
       </Card>
+
+      {uso && (
+        <Card>
+          <CardHeader
+            title={t('Uso de IA hoje')}
+            description={t('Tokens por hora neste workspace — cadência e custo do dia.')}
+            action={<Badge variant={uso.budget?.over ? 'danger' : uso.budget?.warn ? 'warning' : 'accent'}>{tf('{n} tokens', { n: uso.today ?? 0 })}</Badge>}
+          />
+          {uso.budget?.limit > 0 && (
+            <Progress
+              value={Math.min(100, uso.budget.pct || 0)}
+              tone={uso.budget.over ? 'danger' : uso.budget.warn ? 'warning' : 'accent'}
+              className="mt-3"
+              label={t('Teto diário')}
+            />
+          )}
+          <div className="mt-3 flex h-14 items-end gap-0.5" aria-hidden="true">
+            {(uso.hours || []).map((v, h) => (
+              <div
+                key={h}
+                title={`${String(h).padStart(2, '0')}h: ${v} tokens`}
+                className={`flex-1 rounded-sm ${v ? 'bg-accent' : 'bg-surface-2'}`}
+                style={{ height: `${v ? Math.max(6, Math.round((v / Math.max(1, ...uso.hours)) * 100)) : 4}%` }}
+              />
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-fg-muted">
+            {(uso.features || []).slice(0, 4).map((f) => `${f.feature} ${f.total}`).join(' · ') || t('Sem uso registrado ainda.')}
+          </p>
+        </Card>
+      )}
 
       <Dialog open={bulletOpen} onOpenChange={setBulletOpen} title={t('Bullet list do dia')} size="lg">
         <div className="grid gap-3 sm:grid-cols-2">

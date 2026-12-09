@@ -168,6 +168,14 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - API: `GET /api/daily-briefings?date=`, `GET /api/daily-startup/status`, `POST /api/daily-startup/run` (`{"force": true}`).
 - Dashboard mostra "Relatórios do dia" com botão "Gerar agora".
 
+### Uso de IA e rotina agendada
+
+- `relay/ai/usage.py`: telemetria local em `ai_usage` (feature, modelo, tokens de entrada/saída, duração, hora local). `invoke_text/json/vision` registram sozinhos; o provedor Claude Code devolve `usage` do CLI.
+- `relay/daily_routine.py`: agendador da rotina (ações `reports` e `pdf`) nos horários de `settings.daily_routine`, com estado em `<workspace>/daily_routine.json` e teto diário em `settings.ai_budget` (0 = sem teto). Roda em thread nos entrypoints.
+- API: `GET /api/ai/usage?days=7`, `GET/PUT /api/settings/daily-routine`, `POST /api/daily-routine/run` (`action: reports|pdf`).
+- UI: Configurações → "Rotina do dia" e "Uso de IA"; Dashboard → "Uso de IA hoje".
+- Timestamps do banco são UTC; janelas de dia local usam `relay/timeutil.limites_utc` (senão o que acontece à noite cai no dia seguinte).
+
 ### Memória agentic (por workspace)
 - `GET /api/memory` — listar (`?q&kind&projectId&taskId&tags&limit`)
 - `POST /api/memory` — gravar (title, content, kind, tags, importance…)

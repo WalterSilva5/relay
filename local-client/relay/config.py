@@ -354,6 +354,30 @@ def set_active_ai_provider(provider_id: str):
     _invalidate_ai_caches()
 
 
+# ---------------------------------------------------------------------------
+# Teto diário de tokens (evita surpresa na fatura e mostra controle)
+# ---------------------------------------------------------------------------
+
+def get_ai_budget() -> dict:
+    cfg = load_config().get("settings", {}).get("ai_budget", {}) or {}
+    return {
+        "dailyTokens": max(0, int(cfg.get("daily_tokens") or 0)),
+        "warnPct": min(99, max(10, int(cfg.get("warn_pct") or 80))),
+    }
+
+
+def set_ai_budget(daily_tokens: int | None = None, warn_pct: int | None = None) -> dict:
+    atual = get_ai_budget()
+    novo = {
+        "daily_tokens": max(0, int(daily_tokens)) if daily_tokens is not None else atual["dailyTokens"],
+        "warn_pct": min(99, max(10, int(warn_pct))) if warn_pct is not None else atual["warnPct"],
+    }
+    cfg = load_config()
+    cfg.setdefault("settings", {})["ai_budget"] = novo
+    save_config(cfg)
+    return get_ai_budget()
+
+
 def delete_workspace(ws_id: str) -> bool:
     cfg = load_config()
     ws_list = cfg.get("workspaces", [])

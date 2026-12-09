@@ -613,8 +613,11 @@ def get_standup(
     """Standup data for a day (default today): finished, in progress, blockers."""
     day = (date or "").strip() or datetime.now().strftime("%Y-%m-%d")
     try:
-        day_start = datetime.fromisoformat(f"{day}T00:00:00")
-        day_end = datetime.fromisoformat(f"{day}T23:59:59")
+        # O banco grava UTC; o dia do standup é local.
+        from relay.timeutil import limites_utc
+
+        alvo = datetime.fromisoformat(day).date()
+        day_start, day_end = limites_utc(alvo, alvo)
     except ValueError:
         raise HTTPException(400, "date must be YYYY-MM-DD")
 

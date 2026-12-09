@@ -113,8 +113,8 @@ def messages_to_prompt(messages) -> str:
     return "\n\n".join(linhas)
 
 
-def run_prompt(provider: dict, prompt: str, timeout: int = 120) -> str:
-    """Executa `claude -p` e devolve o texto. Levanta RuntimeError com o motivo."""
+def run_prompt_com_uso(provider: dict, prompt: str, timeout: int = 120) -> dict:
+    """Executa `claude -p` e devolve texto + uso informado pelo CLI."""
     caminho = cli_path(provider.get("command"))
     if not caminho:
         raise RuntimeError(
@@ -133,12 +133,13 @@ def run_prompt(provider: dict, prompt: str, timeout: int = 120) -> str:
     erro = (proc.stderr or "").strip()
     if proc.returncode != 0:
         raise RuntimeError(erro[:600] or f"Claude Code saiu com código {proc.returncode}.")
+    uso = {"text": "", "input_tokens": 0, "output_tokens": 0, "duration_ms": 0}
     try:
         dados = json.loads(saida)
     except json.JSONDecodeError:
-        # Versões antigas podem devolver texto puro.
         if saida:
-            return saida
+            uso["text"] = saida
+            return uso
         raise RuntimeError(erro[:600] or "Claude Code não devolveu texto.")
     if isinstance(dados, dict):
         if dados.get("is_error"):
@@ -146,9 +147,26 @@ def run_prompt(provider: dict, prompt: str, timeout: int = 120) -> str:
         resultado = dados.get("result")
         if resultado is None and isinstance(dados.get("message"), dict):
             resultado = dados["message"].get("content")
-        if resultado is not None:
-            return str(resultado)
-    return saida
+        uso["text"] = str(resultado if resultado is not None else saida)
+        detalhe = dados.get("usage") or {}
+        if isinstance(detalhe, dict):
+            try:
+                uso["input_tokens"] = int(detalhe.get("input_tokens") or 0)
+                uso["output_tokens"] = int(detalhe.get("output_tokens") or 0)
+            except (TypeError, ValueError):
+                pass
+        try:
+            uso["duration_ms"] = int(dados.get("duration_ms") or 0)
+        except (TypeError, ValueError):
+            pass
+        return uso
+    uso["text"] = saida
+    return uso
+
+
+def run_prompt(provider: dict, prompt: str, timeout: int = 120) -> str:
+    """Executa `claude -p` e devolve o texto. Levanta RuntimeError com o motivo."""
+    return run_prompt_com_uso(provider, prompt, timeout=timeout)["text"]
 
 
 class _Structured:
@@ -197,7 +215,17 @@ class ClaudeCliChatModel:
         from langchain_core.messages import AIMessage
 
         prompt = messages_to_prompt(messages)
-        return AIMessage(content=run_prompt(self.provider, prompt, timeout=self.timeout))
+        uso = run_prompt_com_uso(self.provider, prompt, timeout=self.timeout)
+        entrada = int(uso.get("input_tokens") or 0)
+        saida = int(uso.get("output_tokens") or 0)
+        return AIMessage(
+            content=uso.get("text") or "",
+            usage_metadata={
+                "input_tokens": entrada,
+                "output_tokens": saida,
+                "total_tokens": entrada + saida,
+            },
+        )
 
     def with_structured_output(self, schema, **kwargs):
         return _Structured(self, schema)

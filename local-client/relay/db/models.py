@@ -685,6 +685,30 @@ class ProjectDailyEntry(Base):
     project = relationship("Project", back_populates="daily_entries")
 
 
+class AiUsage(Base):
+    """Telemetria local de uso de IA: uma linha por chamada ao provedor.
+
+    Serve para enxergar cadência (horário), custo por feature/modelo e para o
+    teto diário. Fica no banco do workspace — o workspace pessoal não mistura
+    com o do trabalho. Sem conteúdo de prompt/resposta: só números.
+    """
+
+    __tablename__ = "ai_usage"
+
+    id = Column(Integer, primary_key=True)
+    # Hora local (a análise é por horário de trabalho), naive como o resto do app.
+    at = Column(DateTime, default=datetime.now, index=True)
+    feature = Column(String(60), default="geral", index=True)
+    provider = Column(String(60), default="")
+    model = Column(String(120), default="")
+    input_tokens = Column(Integer, default=0)
+    output_tokens = Column(Integer, default=0)
+    total_tokens = Column(Integer, default=0)
+    duration_ms = Column(Integer, default=0)
+    ok = Column(Boolean, default=True)
+    error = Column(String(300), default="")
+
+
 class ActivityLog(Base):
     __tablename__ = "activity_log"
 

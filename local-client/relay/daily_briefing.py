@@ -32,8 +32,11 @@ Escreva o resumo do dia anterior:"""
 
 
 def _periodo(dia: date):
-    inicio = datetime.combine(dia, time.min)
-    return inicio, inicio + timedelta(days=1)
+    # O banco grava timestamps em UTC; o dia é local. Sem a conversão, o que
+    # aconteceu à noite cai no dia seguinte e o resumo sai vazio.
+    from relay.timeutil import limites_utc
+
+    return limites_utc(dia, dia)
 
 
 def collect_facts(session, project, dia: date) -> dict:

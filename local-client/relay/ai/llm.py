@@ -12,6 +12,7 @@ num lugar só.
 from __future__ import annotations
 
 import logging
+import time
 
 logger = logging.getLogger("relay.ai.llm")
 
@@ -37,12 +38,48 @@ def _model_id(model) -> str:
             or getattr(model, "model", None) or str(type(model)))
 
 
+def _telemetria(feature: str, inicio: float, resposta=None, *, ok: bool = True, erro: str = "") -> None:
+    """Grava a chamada no medidor local. Nunca interrompe o fluxo de IA."""
+    try:
+        from relay.ai import usage
+
+        provedor = {}
+        try:
+            from relay.config import get_active_ai_provider
+
+            provedor = get_active_ai_provider() or {}
+        except Exception:  # noqa: BLE001
+            provedor = {}
+        entrada, saida = usage.tokens_da_resposta(resposta) if resposta is not None else (0, 0)
+        usage.record(
+            feature=feature,
+            provider=str(provedor.get("id") or ""),
+            model=str(provedor.get("model") or ""),
+            input_tokens=entrada,
+            output_tokens=saida,
+            duration_ms=int((time.monotonic() - inicio) * 1000),
+            ok=ok,
+            error=erro,
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def invoke_text(messages, temperature: float = 0.3, provider: dict | None = None,
                 timeout: int = 120) -> str:
     """Chamada de texto simples. `messages`: lista de (role, content)."""
-    model = get_chat_model(temperature, provider, timeout=timeout)
-    resp = model.invoke(messages)
-    return getattr(resp, "content", str(resp))
+    from relay.ai import usage
+
+    feature = usage.feature_atual(2)
+    inicio = time.monotonic()
+    try:
+        model = get_chat_model(temperature, provider, timeout=timeout)
+        resp = model.invoke(messages)
+        _telemetria(feature, inicio, resp)
+        return getattr(resp, "content", str(resp))
+    except Exception as e:  # noqa: BLE001
+        _telemetria(feature, inicio, ok=False, erro=str(e)[:300])
+        raise
 
 
 def invoke_vision(image_bytes: bytes, prompt: str, mime: str = "image/png",
@@ -57,15 +94,24 @@ def invoke_vision(image_bytes: bytes, prompt: str, mime: str = "image/png",
 
     from langchain_core.messages import HumanMessage
 
+    from relay.ai import usage
+
+    feature = usage.feature_atual(2)
+    inicio = time.monotonic()
     b64 = base64.b64encode(image_bytes).decode("ascii")
     url = f"data:{mime};base64,{b64}"
-    model = get_chat_model(temperature, provider)
-    msg = HumanMessage(content=[
-        {"type": "text", "text": prompt},
-        {"type": "image_url", "image_url": {"url": url}},
-    ])
-    resp = model.invoke([msg])
-    return getattr(resp, "content", str(resp))
+    try:
+        model = get_chat_model(temperature, provider)
+        msg = HumanMessage(content=[
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": url}},
+        ])
+        resp = model.invoke([msg])
+        _telemetria(feature, inicio, resp)
+        return getattr(resp, "content", str(resp))
+    except Exception as e:  # noqa: BLE001
+        _telemetria(feature, inicio, ok=False, erro=str(e)[:300])
+        raise
 
 
 def invoke_json(messages, schema=None, temperature: float = 0.2,
@@ -80,20 +126,31 @@ def invoke_json(messages, schema=None, temperature: float = 0.2,
     """
     from relay.transcricoes.summarizer import _parse_json_response
 
-    model = get_chat_model(temperature, provider, timeout=timeout)
-    mid = _model_id(model)
+    from relay.ai import usage
 
-    if schema is not None and mid not in _NO_STRUCTURED:
-        try:
-            result = model.with_structured_output(schema).invoke(messages)
-            if hasattr(result, "model_dump"):
-                return result.model_dump()
-            if isinstance(result, dict):
-                return result
-            logger.info("structured_output devolveu tipo inesperado (%s); fallback", type(result))
-        except Exception as e:  # noqa: BLE001
-            logger.info("structured_output indisponível em '%s' (%s); usando fallback", mid, e)
-            _NO_STRUCTURED.add(mid)
+    feature = usage.feature_atual(2)
+    inicio = time.monotonic()
+    try:
+        model = get_chat_model(temperature, provider, timeout=timeout)
+        mid = _model_id(model)
 
-    resp = model.invoke(messages)
-    return _parse_json_response(getattr(resp, "content", str(resp)))
+        if schema is not None and mid not in _NO_STRUCTURED:
+            try:
+                result = model.with_structured_output(schema).invoke(messages)
+                if hasattr(result, "model_dump"):
+                    _telemetria(feature, inicio)
+                    return result.model_dump()
+                if isinstance(result, dict):
+                    _telemetria(feature, inicio)
+                    return result
+                logger.info("structured_output devolveu tipo inesperado (%s); fallback", type(result))
+            except Exception as e:  # noqa: BLE001
+                logger.info("structured_output indisponível em '%s' (%s); usando fallback", mid, e)
+                _NO_STRUCTURED.add(mid)
+
+        resp = model.invoke(messages)
+        _telemetria(feature, inicio, resp)
+        return _parse_json_response(getattr(resp, "content", str(resp)))
+    except Exception as e:  # noqa: BLE001
+        _telemetria(feature, inicio, ok=False, erro=str(e)[:300])
+        raise
