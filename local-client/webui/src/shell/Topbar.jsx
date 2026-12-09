@@ -1,29 +1,36 @@
 import { useEffect, useState } from 'react'
 import Icon from '../components/Icon.jsx'
 import { t } from '../i18n'
-import { getTheme, applyTheme } from '../theme.js'
+import { getTheme, applyTheme, getEffectiveTheme, applyTemporaryTheme } from '../theme.js'
 
-// Ordem do ciclo: escuro -> claro -> sistema -> escuro.
-const NEXT = { dark: 'light', light: 'system', system: 'dark' }
+// Ordem do ciclo: escuro -> claro -> sistema -> automático -> escuro.
+const NEXT = { dark: 'light', light: 'system', system: 'auto', auto: 'dark' }
 const META = {
   dark: { icon: 'sun', title: 'Tema claro' },
   light: { icon: 'monitor', title: 'Tema do sistema' },
-  system: { icon: 'moon', title: 'Tema escuro' },
+  system: { icon: 'clock', title: 'Tema automático (por horário)' },
+  auto: { icon: 'moon', title: 'Tema escuro' },
 }
 
 // Barra superior do shell: busca global, tema e (no mobile) o botão do menu.
 export default function Topbar({ onOpenPalette, onOpenNav }) {
   const [theme, setTheme] = useState(() => getTheme())
+  const [efetivo, setEfetivo] = useState(() => getEffectiveTheme())
 
   useEffect(() => { applyTheme(theme) }, [theme])
 
   // Mantém o botão sincronizado quando o tema muda em outro lugar
   // (ex.: Configurações), sem recarregar a página.
   useEffect(() => {
-    const sync = () => setTheme(getTheme())
+    const sync = () => {
+      setTheme(getTheme())
+      setEfetivo(getEffectiveTheme())
+    }
     const onCustom = (e) => {
-      if (e?.detail) setTheme(e.detail)
-      else sync()
+      if (e?.detail) {
+        setTheme(e.detail)
+        setEfetivo(getEffectiveTheme())
+      } else sync()
     }
     window.addEventListener('storage', sync)
     window.addEventListener('relay-theme-change', onCustom)
@@ -33,7 +40,23 @@ export default function Topbar({ onOpenPalette, onOpenNav }) {
     }
   }, [])
 
-  const meta = META[theme] || META.dark
+  const alternarTema = () => {
+    // No automático, o botão troca na hora sem desligar a agenda:
+    // a próxima virada (dia/noite) reaplica o tema do horário.
+    if (getTheme() === 'auto') {
+      const atual = getEffectiveTheme()
+      applyTemporaryTheme(atual === 'dark' ? 'light' : 'dark')
+      setEfetivo(getEffectiveTheme())
+      return
+    }
+    setTheme((atual) => NEXT[atual] || 'dark')
+  }
+
+  const meta = theme === 'auto'
+    ? (efetivo === 'dark'
+      ? { icon: 'sun', title: 'Tema claro' }
+      : { icon: 'moon', title: 'Tema escuro' })
+    : (META[theme] || META.dark)
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 md:px-5">
@@ -61,7 +84,7 @@ export default function Topbar({ onOpenPalette, onOpenNav }) {
       <div className="ml-auto flex items-center gap-1.5">
         <button
           type="button"
-          onClick={() => setTheme((atual) => NEXT[atual] || 'dark')}
+          onClick={alternarTema}
           className="grid size-8 place-items-center rounded-md text-fg-muted transition hover:bg-surface-2 hover:text-fg"
           title={t(meta.title)}
           aria-label={t(meta.title)}

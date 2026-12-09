@@ -4,7 +4,7 @@ import {
   createBackup, listBackups, backupDownloadUrl,
   testAiConnection, listAiModels, verifyAiModel,
 } from '../api'
-import { getTheme, applyTheme, getEffectiveTheme } from '../theme'
+import { getTheme, applyTheme, getEffectiveTheme, getAutoConfig, setAutoConfig, syncAutoTheme } from '../theme'
 import { t, tf } from '../i18n'
 import Icon from '../components/Icon'
 import {
@@ -27,6 +27,7 @@ export default function Configuracoes() {
   // aparência
   const [tema, setTema] = useState(getTheme())
   const [temaEfetivo, setTemaEfetivo] = useState(() => getEffectiveTheme())
+  const [autoCfg, setAutoCfgState] = useState(() => getAutoConfig())
 
   useEffect(() => {
     // Acompanha trocas do SO quando a preferência é "sistema".
@@ -49,6 +50,7 @@ export default function Configuracoes() {
     const sync = () => {
       setTema(getTheme())
       setTemaEfetivo(getEffectiveTheme())
+      setAutoCfgState(getAutoConfig())
     }
     const onCustom = (e) => {
       if (e?.detail) {
@@ -56,16 +58,34 @@ export default function Configuracoes() {
         setTemaEfetivo(getEffectiveTheme())
       } else sync()
     }
+    const onAuto = (e) => {
+      if (e?.detail) setAutoCfgState(e.detail)
+      else setAutoCfgState(getAutoConfig())
+    }
     window.addEventListener('storage', sync)
     window.addEventListener('relay-theme-change', onCustom)
+    window.addEventListener('relay-theme-auto-change', onAuto)
     return () => {
       window.removeEventListener('storage', sync)
       window.removeEventListener('relay-theme-change', onCustom)
+      window.removeEventListener('relay-theme-auto-change', onAuto)
     }
   }, [])
 
   const trocarTema = (valor) => {
     setTema(applyTheme(valor))
+    setTemaEfetivo(getEffectiveTheme())
+    // Ao escolher automático, aplica já o período atual.
+    if (valor === 'auto') setTimeout(() => {
+      syncAutoTheme({ force: true })
+      setTemaEfetivo(getEffectiveTheme())
+    }, 0)
+  }
+
+  const mudarAuto = (patch) => {
+    const novo = setAutoConfig({ ...autoCfg, ...patch })
+    setAutoCfgState(novo)
+    syncAutoTheme({ force: true })
     setTemaEfetivo(getEffectiveTheme())
   }
   // backup do banco (quem copia é a API; a tela só dispara e mostra)
@@ -261,22 +281,45 @@ export default function Configuracoes() {
         <CardHeader title={t('Aparência')} description={t('Tema atual:')} />
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Badge variant="accent" size="md">
-            {tema === 'dark' ? t('Escuro') : tema === 'light' ? t('Claro') : t('Sistema')}
-            {tema === 'system' ? ` · ${temaEfetivo === 'light' ? t('claro agora') : t('escuro agora')}` : ''}
+            {tema === 'dark' ? t('Escuro')
+              : tema === 'light' ? t('Claro')
+                : tema === 'system' ? t('Sistema') : t('Automático')}
+            {(tema === 'system' || tema === 'auto') ? ` · ${temaEfetivo === 'light' ? t('claro agora') : t('escuro agora')}` : ''}
           </Badge>
           <SegmentedControl
             options={[
               { value: 'light', label: t('Claro') },
               { value: 'dark', label: t('Escuro') },
               { value: 'system', label: t('Sistema') },
+              { value: 'auto', label: t('Automático') },
             ]}
             value={tema}
             onChange={trocarTema}
             ariaLabel={t('Tema da interface')}
           />
         </div>
+        {tema === 'auto' && (
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <Field label={t('Escurecer a partir de')}>
+              <Input
+                type="time"
+                value={autoCfg.darkStart}
+                onChange={(e) => mudarAuto({ darkStart: e.target.value })}
+              />
+            </Field>
+            <Field label={t('Clarear a partir de')}>
+              <Input
+                type="time"
+                value={autoCfg.lightStart}
+                onChange={(e) => mudarAuto({ lightStart: e.target.value })}
+              />
+            </Field>
+          </div>
+        )}
         <p className="mt-2 text-xs text-fg-muted">
-          {t('Sistema segue o tema do computador automaticamente.')}
+          {tema === 'auto'
+            ? t('Automático alterna pelo horário; o botão do topo continua trocando na hora (o próximo horário reaplica o automático).')
+            : t('Sistema segue o tema do computador automaticamente.')}
         </p>
       </Card>
 

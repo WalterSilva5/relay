@@ -2,12 +2,14 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
-import { applyTheme, getTheme } from './theme'
+import { applyTheme, getTheme, startAutoThemeSync } from './theme'
 import { getSettings } from './api'
 import { setLang } from './i18n'
 import './styles/theme.css'
 
 applyTheme(getTheme())
+// Alterna claro/escuro nos horários configurados (modo automático).
+startAutoThemeSync()
 
 // PWA: registra o service worker (só no build de produção e só no navegador).
 //
