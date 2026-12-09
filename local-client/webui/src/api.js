@@ -82,6 +82,7 @@ export const addTodo = (body) =>
 export const updateTodo = (id, body) => api.patch(`/todos/${id}`, body).then((r) => r.data)
 export const deleteTodo = (id) => api.delete(`/todos/${id}`).then((r) => r.data)
 export const getPendingTodos = () => api.get('/todos/pending').then((r) => r.data)
+export const getTodosSummary = () => api.get('/todos/summary').then((r) => r.data)
 export const snoozeTodo = (id, minutes = 10) =>
   api.post(`/todos/${id}/snooze`, { minutes }).then((r) => r.data)
 

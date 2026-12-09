@@ -4473,6 +4473,44 @@ def pending_todos(s: Session = Depends(db)):
     return {"count": len(pending), "items": [_todo_dict(t) for t in pending]}
 
 
+@app.get("/api/todos/summary")
+def todos_summary(s: Session = Depends(db)):
+    """Resumo para o indicador da barra superior.
+
+    Diz se há TODOs pendentes e qual a urgência do mais próximo de vencer
+    (hora local, como o agendamento dos TODOs). `severity`:
+    `none` (nenhum) | `open` (sem data) | `ok` | `soon` (até 3 dias)
+    | `today` (até 24h) | `overdue` (já venceu).
+    """
+    agora = datetime.now()
+    pendentes = s.query(Todo).filter(Todo.done.is_(False)).all()
+    com_data = [t for t in pendentes if t.due_at]
+    vencidos = [t for t in com_data if t.due_at < agora]
+    proximo = min(com_data, key=lambda t: t.due_at) if com_data else None
+
+    if not pendentes:
+        severity = "none"
+    elif vencidos:
+        severity = "overdue"
+    elif proximo is None:
+        severity = "open"
+    elif proximo.due_at <= agora + timedelta(hours=24):
+        severity = "today"
+    elif proximo.due_at <= agora + timedelta(days=3):
+        severity = "soon"
+    else:
+        severity = "ok"
+
+    return {
+        "pending": len(pendentes),
+        "overdue": len(vencidos),
+        "withoutDue": len(pendentes) - len(com_data),
+        "nextDueAt": proximo.due_at.isoformat() if proximo else None,
+        "nextTitle": proximo.text if proximo else None,
+        "severity": severity,
+    }
+
+
 @app.post("/api/todos")
 def create_todo(body: TodoCreate, s: Session = Depends(db)):
     text = body.text.strip()
