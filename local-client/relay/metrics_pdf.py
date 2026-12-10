@@ -45,7 +45,8 @@ PIE_COLORS = ["#4F46E5", "#06B6D4", "#F59E0B", "#EF4444", "#10B981", "#8B5CF6", 
 # ---------------------------------------------------------------------------
 
 
-def collect_metrics(session, project, exclude_ids: set[int] | None = None) -> dict:
+def collect_metrics(session, project, exclude_ids: set[int] | None = None,
+                    exclude_deprioritized: bool = False) -> dict:
     """Consolida números do projeto: progresso, módulos, pessoas, colunas, daily."""
     from relay.db.models import (
         BoardColumn,
@@ -94,6 +95,10 @@ def collect_metrics(session, project, exclude_ids: set[int] | None = None) -> di
     excluidos = set(exclude_ids or ())
     if excluidos:
         tasks = [t for t in tasks if t.column_id not in excluidos]
+    if exclude_deprioritized:
+        from relay.dimensions import excluir_despriorizados
+
+        tasks = excluir_despriorizados(tasks, cols)
     from relay.dimensions import dev_done_column as _dev_col_fn, delivered_ids as _entregues_fn, tested_ids as _testadas_fn, backlog_ids as _backlog_fn
     _col_dev_top = _dev_col_fn(cols)
     dev_ids_top = {c.id for c in cols if _col_dev_top is not None and c.order >= _col_dev_top.order} or set(done_ids)
@@ -543,9 +548,11 @@ def _titulo(flow, texto: str, st):
     flow.append(Paragraph(texto, st["h2"]))
 
 
-def build_metrics_pdf(session, project, exclude_ids: set[int] | None = None) -> bytes:
+def build_metrics_pdf(session, project, exclude_ids: set[int] | None = None,
+                      exclude_deprioritized: bool = False) -> bytes:
     """Monta o PDF com os mesmos gráficos da aba Métricas."""
-    m = collect_metrics(session, project, exclude_ids=exclude_ids)
+    m = collect_metrics(session, project, exclude_ids=exclude_ids,
+                        exclude_deprioritized=exclude_deprioritized)
     st = _styles()
     buf = io.BytesIO()
 

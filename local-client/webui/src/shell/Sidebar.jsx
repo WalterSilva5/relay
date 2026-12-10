@@ -16,6 +16,7 @@ const GROUPS = [
       ['/projetos', 'Projetos', 'folder'],
       ['/goals', 'Goals', 'target'],
       ['/time', 'Time', 'users'],
+      ['/um-a-um', '1:1', 'users'],
       ['/metricas', 'Métricas', 'activity'],
       ['/calendario', 'Calendário', 'calendar'],
     ],

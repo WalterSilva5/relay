@@ -83,6 +83,22 @@ export const updateTodo = (id, body) => api.patch(`/todos/${id}`, body).then((r)
 export const deleteTodo = (id) => api.delete(`/todos/${id}`).then((r) => r.data)
 export const getPendingTodos = () => api.get('/todos/pending').then((r) => r.data)
 export const getTodosSummary = () => api.get('/todos/summary').then((r) => r.data)
+
+// 1:1 — pessoas, encontros, documentos e IA (fora de projeto)
+export const getPeople = () => api.get('/people').then((r) => r.data)
+export const createPerson = (body) => api.post('/people', body).then((r) => r.data)
+export const updatePerson = (id, body) => api.patch(`/people/${id}`, body).then((r) => r.data)
+export const archivePerson = (id) => api.delete(`/people/${id}`).then((r) => r.data)
+export const getPersonDocs = (id) => api.get(`/people/${id}/docs`).then((r) => r.data)
+export const getPersonDoc = (id, nome) => api.get(`/people/${id}/docs/${encodeURIComponent(nome)}`).then((r) => r.data)
+export const getOneOnOnes = (personId) => api.get(`/people/${personId}/one-on-ones`).then((r) => r.data)
+export const createOneOnOne = (personId, body = {}) =>
+  api.post(`/people/${personId}/one-on-ones`, body).then((r) => r.data)
+export const getOneOnOne = (id) => api.get(`/one-on-ones/${id}`).then((r) => r.data)
+export const updateOneOnOne = (id, body) => api.patch(`/one-on-ones/${id}`, body).then((r) => r.data)
+export const deleteOneOnOne = (id) => api.delete(`/one-on-ones/${id}`).then((r) => r.data)
+export const generateOneOnOnePlan = (id) => api.post(`/one-on-ones/${id}/plan`).then((r) => r.data)
+export const analyzeOneOnOne = (id, body = {}) => api.post(`/one-on-ones/${id}/analyze`, body).then((r) => r.data)
 export const snoozeTodo = (id, minutes = 10) =>
   api.post(`/todos/${id}/snooze`, { minutes }).then((r) => r.data)
 
@@ -119,10 +135,18 @@ export const metricsPdfUrl = (projectId, exclude) =>
   `/api/projects/${projectId}/metrics/export.pdf${exclude?.length ? `?exclude=${exclude.join(',')}` : ''}`
 export const saveMetricsPdf = (projectId, body) =>
   api.post(`/projects/${projectId}/metrics/export-save`, body || {}).then((r) => r.data)
-export const getMetricsDimensions = (projectId, exclude) =>
-  api.get(`/projects/${projectId}/metrics/dimensions`, { params: exclude?.length ? { exclude: exclude.join(',') } : {} }).then((r) => r.data)
-export const getMetricsStages = (projectId, exclude) =>
-  api.get(`/projects/${projectId}/metrics/stages`, { params: exclude?.length ? { exclude: exclude.join(',') } : {} }).then((r) => r.data)
+export const getMetricsDimensions = (projectId, exclude, excludeDeprioritized = false) => {
+  const params = {}
+  if (exclude?.length) params.exclude = exclude.join(',')
+  if (excludeDeprioritized) params.excludeDeprioritized = true
+  return api.get(`/projects/${projectId}/metrics/dimensions`, { params }).then((r) => r.data)
+}
+export const getMetricsStages = (projectId, exclude, excludeDeprioritized = false) => {
+  const params = {}
+  if (exclude?.length) params.exclude = exclude.join(',')
+  if (excludeDeprioritized) params.excludeDeprioritized = true
+  return api.get(`/projects/${projectId}/metrics/stages`, { params }).then((r) => r.data)
+}
 export const getDailyAdvance = (projectId, refresh) =>
   api.get(`/projects/${projectId}/metrics/daily-advance`, { params: refresh ? { refresh: 1 } : {} }).then((r) => r.data)
 export const getFollowup = (projectId, refresh) =>

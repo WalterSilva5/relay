@@ -20,6 +20,7 @@ _FEATURES = {
     "relay.daily_advance": "avanco_dia",
     "relay.team_report": "relatorio_semanal",
     "relay.ai.agent": "assistente",
+    "relay.one_on_one": "um_a_um",
     "relay.ai.llm": "geral",
     "relay.transcricoes.summarizer": "reuniao_resumo",
     "relay.transcricoes.live_assistant": "reuniao_ao_vivo",

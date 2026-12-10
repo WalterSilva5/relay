@@ -176,6 +176,13 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - UI: Configurações → "Rotina do dia" e "Uso de IA"; Dashboard → "Uso de IA hoje".
 - Timestamps do banco são UTC; janelas de dia local usam `relay/timeutil.limites_utc` (senão o que acontece à noite cai no dia seguinte).
 
+### 1:1 — pessoas e encontros (fora de projeto)
+
+- `relay/db/models.py`: `Person` (nome, papel, líder/liderado, `doc_dir` por pessoa) e `OneOnOne` (checklist, notas, transcrição, plano, análise, acordos).
+- `relay/one_on_one.py`: templates de checklist (quem conduz × entrevistado), leitura do diretório de docs (só `.md`/`.pdf`, sem traversal), gravação de `plano-1-1-*`/`analise-1-1-*` no padrão do vault e prompts de plano/análise.
+- `relay/api/ext_one_on_one.py`: CRUD `/api/people`, `/api/people/{id}/one-on-ones`, docs e `POST /one-on-ones/{id}/plan|analyze`.
+- UI: página **1:1** (sidebar), com pessoas, histórico, checklist por fase, notas/transcrição e botões de IA. Não entra em métricas, relatórios nem contexto de projeto.
+
 ### Memória agentic (por workspace)
 - `GET /api/memory` — listar (`?q&kind&projectId&taskId&tags&limit`)
 - `POST /api/memory` — gravar (title, content, kind, tags, importance…)

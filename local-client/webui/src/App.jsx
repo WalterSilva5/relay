@@ -25,6 +25,7 @@ import Ingles from './pages/Ingles.jsx'
 import Skills from './pages/Skills.jsx'
 import Guia from './pages/Guia.jsx'
 import Configuracoes from './pages/Configuracoes.jsx'
+import UmAUm from './pages/UmAUm.jsx'
 import Design from './pages/Design.jsx'
 import Calendario from './pages/Calendario.jsx'
 import { getActiveProjectId } from './components/ProjectSelector.jsx'
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="/goals" element={<Goals />} />
           <Route path="/metricas" element={<Metricas />} />
           <Route path="/time" element={<Time />} />
+          <Route path="/um-a-um" element={<UmAUm />} />
           <Route path="/reunioes" element={<Reunioes />} />
           <Route path="/reviews" element={<Reviews />} />
           <Route path="/reviews-pr" element={<PrReviews />} />

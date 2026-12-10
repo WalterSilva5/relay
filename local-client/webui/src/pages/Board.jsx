@@ -166,6 +166,10 @@ export default function Board() {
   const [moveReason, setMoveReason] = useState('')
   const [moveSaving, setMoveSaving] = useState(false)
   const [moveError, setMoveError] = useState('')
+  // Diretório dos docs de daily no vault (usado pelo avanço e pela daily).
+  const [dirOpen, setDirOpen] = useState(false)
+  const [dirPath, setDirPath] = useState('')
+  const [dirSaving, setDirSaving] = useState(false)
 
   // Abas: board de fluxo | planejamento de sprints
   const [view, setView] = useState('board') // 'board' | 'metrics' | 'daily' | 'planning'
@@ -218,7 +222,7 @@ export default function Board() {
     if (exportandoPdf) return
     setExportandoPdf(true)
     try {
-      const r = await saveMetricsPdf(projectId, { exclude: excludedStages })
+      const r = await saveMetricsPdf(projectId, { exclude: excludedStages, excludeDeprioritized })
       toast?.({ title: `PDF salvo em ${r.path}`, tone: 'success' })
     } catch (e) {
       const status = e?.response?.status
@@ -273,6 +277,13 @@ export default function Board() {
       const arr = JSON.parse(raw || '[]')
       return Array.isArray(arr) ? arr.map(Number).filter((n) => Number.isFinite(n)) : []
     } catch { return [] }
+  })
+  // cards com a tag despriorizado no To do (backlog): fora do cálculo por padrão
+  const [excludeDeprioritized, setExcludeDeprioritized] = useState(() => {
+    try {
+      const raw = localStorage.getItem(`relay.metrics.depriorizados.${projectId}`)
+      return raw === null ? true : raw === '1'
+    } catch { return true }
   })
   const [originFilter, setOriginFilter] = useState('all')   // all | local | remote
   const [criarLocal, setCriarLocal] = useState(false)       // quick-add cria tarefa local
@@ -348,13 +359,19 @@ export default function Board() {
     setSprintFilter('all')
     setView('board')
     setExpandedCols({})
+    try {
+      const raw = localStorage.getItem(`relay.metrics.depriorizados.${projectId}`)
+      setExcludeDeprioritized(raw === null ? true : raw === '1')
+    } catch {
+      setExcludeDeprioritized(true)
+    }
   }, [projectId])
 
   useEffect(() => { setExpandedCols({}) }, [sprintFilter])
 
-  const loadMetrics = (excluded) => {
-    getMetricsDimensions(projectId, excluded).then(setDimensions).catch(() => setDimensions(null))
-    getMetricsStages(projectId, excluded)
+  const loadMetrics = (excluded, dep = excludeDeprioritized) => {
+    getMetricsDimensions(projectId, excluded, dep).then(setDimensions).catch(() => setDimensions(null))
+    getMetricsStages(projectId, excluded, dep)
       .then((d) => {
         setStages(d)
         // por padrão abre no "Dev Box" (dev concluído, aguardando teste)
@@ -434,6 +451,13 @@ export default function Board() {
       .finally(() => setDaySaving(null))
   }
 
+  const toggleDeprioritized = () => {
+    const proximo = !excludeDeprioritized
+    setExcludeDeprioritized(proximo)
+    try { localStorage.setItem(`relay.metrics.depriorizados.${projectId}`, proximo ? '1' : '0') } catch { /* noop */ }
+    loadMetrics(excludedStages, proximo)
+  }
+
   const toggleStageExcluded = (columnId) => {
     const ids = (stages?.stages || []).map((x) => x.id)
     const tem = excludedStages.includes(columnId)
@@ -494,6 +518,27 @@ export default function Board() {
     setMoveReason('')
     setMoveError('')
     setMoveDialog({ task, next, from: columns[idx].name, to: next.name })
+  }
+
+  const abrirDiretorioDaily = () => {
+    setDirPath(board?.dailyDocsPath || '')
+    setDirOpen(true)
+  }
+
+  const salvarDiretorioDaily = async () => {
+    const valor = dirPath.trim()
+    setDirSaving(true)
+    try {
+      await updateProject(projectId, { dailyDocsPath: valor || null })
+      setDirOpen(false)
+      load()
+      loadDailyAdvance(true)
+      toast?.({ title: t('Diretório salvo.'), tone: 'success' })
+    } catch (e) {
+      setError(apiError(e))
+    } finally {
+      setDirSaving(false)
+    }
   }
 
   const confirmarMovimento = async () => {
@@ -636,8 +681,17 @@ export default function Board() {
   const devBoxCol = [...mCols].sort((a, b) => a.order - b.order).find((c) => normName(c.name) === 'devbox')
   const devColIds = devBoxCol ? new Set(mCols.filter((c) => c.order >= devBoxCol.order).map((c) => c.id)) : doneColIds
   const mTasksAll = mCols.flatMap((c) => c.tasks)
+  const backlogColId = mCols.length ? [...mCols].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0].id : null
+  const ehDespriorizado = (tk) => (tk.labels || []).some((l) => String(l.name || '').toLowerCase() === 'despriorizado')
+  const despriorizadosNoBacklog = mTasksAll.filter(
+    (tk) => !tk.isLocal && tk.columnId === backlogColId && ehDespriorizado(tk),
+  ).length
   // tarefa local é lembrete pessoal: aparece no board, mas não entra em métrica
-  const tasksMetric = mTasksAll.filter((tk) => !tk.isLocal && !excludedStages.includes(tk.columnId))
+  const tasksMetric = mTasksAll.filter(
+    (tk) => !tk.isLocal
+      && !excludedStages.includes(tk.columnId)
+      && !(excludeDeprioritized && tk.columnId === backlogColId && ehDespriorizado(tk)),
+  )
   const localTasks = mTasksAll.filter((tk) => tk.isLocal).length
   const doneTasks = tasksMetric.filter((tk) => doneColIds.has(tk.columnId)).length
   const pct = tasksMetric.length ? Math.round((doneTasks / tasksMetric.length) * 100) : 0
@@ -1268,6 +1322,16 @@ export default function Board() {
                 {dailyAdvance?.engine === 'heuristic' && <span className="text-xs text-fg-muted">{t('resumo automático')}</span>}
                 {dailyAdvanceLoading && <span className="text-xs text-fg-muted">⏳ {t('Gerando resumo…')}</span>}
                 <span className="ml-auto flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title={t('Configurar diretório dos docs de daily')}
+                    aria-label={t('Configurar diretório dos docs de daily')}
+                    onClick={abrirDiretorioDaily}
+                  >
+                    <Icon name="settings" size={14} />
+                    <span className="ml-1 hidden sm:inline">{t('Diretório')}</span>
+                  </Button>
                   <Button variant="ghost" size="sm" iconOnly title={t('Gerar novamente')} aria-label={t('Gerar novamente')} disabled={dailyAdvanceLoading} onClick={() => loadDailyAdvance(true)}>
                     ⟳
                   </Button>
@@ -1284,27 +1348,10 @@ export default function Board() {
                   ) : dailyAdvance.configured === false ? (
                     <div className="mt-2">
                       <p className="mb-2 text-sm text-fg-muted">{t('Aponte o diretório raiz dos docs de daily (vault) para ativar o resumo.')}</p>
-                      <div className="flex items-end gap-2">
-                        <Input
-                          placeholder="/home/usuario/.../daily"
-                          defaultValue={board?.dailyDocsPath || ''}
-                          id="daily-docs-path-input"
-                          aria-label={t('Diretório dos docs de daily')}
-                          size="sm"
-                          className="flex-1"
-                        />
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            const el = document.getElementById('daily-docs-path-input')
-                            const v = (el?.value || '').trim()
-                            updateProject(projectId, { dailyDocsPath: v || null }).then(() => { load(); loadDailyAdvance(true) })
-                          }}
-                        >
-                          {t('Salvar')}
-                        </Button>
-                      </div>
+                      <Button variant="secondary" size="sm" onClick={abrirDiretorioDaily}>
+                        <Icon name="settings" size={14} />
+                        <span className="ml-1">{t('Configurar diretório')}</span>
+                      </Button>
                       {board?.dailyDocsPath && <p className="mt-1 text-xs text-fg-muted">{t('Atual')}: {board.dailyDocsPath} — {t('verifique se a pasta existe')}</p>}
                     </div>
                   ) : dailyAdvance.engine === 'empty' ? (
@@ -1335,19 +1382,31 @@ export default function Board() {
 
             {dailyAdvance?.configured !== false && dailyAdvance?.yesterday && dailyAdvance?.today && (
               <Card padding="sm">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start"
-                  title={diasVisivel ? t('Ocultar resumo por dia') : t('Mostrar resumo por dia')}
-                  onClick={() => setDiasVisivel((v) => {
-                    try { localStorage.setItem(`relay.metrics.dias.${projectId}`, v ? '1' : '0') } catch { /* noop */ }
-                    return !v
-                  })}
-                >
-                  <span aria-hidden="true">{diasVisivel ? '▾' : '▸'}</span>
-                  🗂️ {t('Resumo do dia')}
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="min-w-0 flex-1 justify-start"
+                    title={diasVisivel ? t('Ocultar resumo por dia') : t('Mostrar resumo por dia')}
+                    onClick={() => setDiasVisivel((v) => {
+                      try { localStorage.setItem(`relay.metrics.dias.${projectId}`, v ? '1' : '0') } catch { /* noop */ }
+                      return !v
+                    })}
+                  >
+                    <span aria-hidden="true">{diasVisivel ? '▾' : '▸'}</span>
+                    🗂️ {t('Resumo do dia')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    title={t('Configurar diretório dos docs de daily')}
+                    aria-label={t('Configurar diretório dos docs de daily')}
+                    onClick={abrirDiretorioDaily}
+                  >
+                    <Icon name="settings" size={14} />
+                  </Button>
+                </div>
 
                 {diasVisivel && [dailyAdvance.today, dailyAdvance.yesterday].map((dia) => {
                   const aberto = expandedDay === dia.date
@@ -1624,6 +1683,18 @@ export default function Board() {
                       className="ml-auto w-48"
                       ariaLabel={t('Escolha o estágio para ver o corte por módulo')}
                     />
+                    <label
+                      className="flex items-center gap-1.5 text-xs text-fg-muted"
+                      title={t('Não contar cards com a tag despriorizado que ainda estão no To do (backlog).')}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 shrink-0 accent-accent"
+                        checked={excludeDeprioritized}
+                        onChange={toggleDeprioritized}
+                      />
+                      {tf('Ignorar despriorizados no To do ({n})', { n: despriorizadosNoBacklog })}
+                    </label>
                     {excludedStages.length > 0 && (
                       <Button
                         variant="ghost"
@@ -1902,6 +1973,29 @@ export default function Board() {
                 </Card>
               )
             })}
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={dirOpen} onOpenChange={setDirOpen} title={t('Diretório dos docs de daily (vault)')}>
+        <div className="space-y-3">
+          <Field
+            label={t('Caminho absoluto da raiz dos docs de daily')}
+            hint={t('Usado pelo resumo ontem→hoje e pela lista de daily. Ex.: /home/usuario/vault/projeto/daily')}
+          >
+            <Input
+              value={dirPath}
+              onChange={(e) => setDirPath(e.target.value)}
+              placeholder="/home/usuario/.../daily"
+              autoFocus
+            />
+          </Field>
+          <p className="text-xs text-fg-muted">
+            {t('Deixe vazio para remover a configuração. A pasta precisa existir no disco.')}
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDirOpen(false)} disabled={dirSaving}>{t('Cancelar')}</Button>
+            <Button onClick={salvarDiretorioDaily} loading={dirSaving} disabled={dirSaving}>{t('Salvar')}</Button>
           </div>
         </div>
       </Dialog>

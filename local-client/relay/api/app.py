@@ -3560,7 +3560,9 @@ def _parse_exclude(raw: str | None) -> set[int]:
 
 
 @app.get("/api/projects/{project_id}/metrics/dimensions")
-def project_metrics_dimensions(project_id: int, exclude: str | None = None, s: Session = Depends(db)):
+def project_metrics_dimensions(project_id: int, exclude: str | None = None,
+                               excludeDeprioritized: bool = False,
+                               s: Session = Depends(db)):
     """Métricas separadas por dimensão: módulo (com submódulos), sprint,
     plataforma e natureza. Evita misturar label de módulo com sprint/tag."""
     from relay.dimensions import aggregate_dimensions
@@ -3600,6 +3602,10 @@ def project_metrics_dimensions(project_id: int, exclude: str | None = None, s: S
     fora = _parse_exclude(exclude)
     if fora:
         tasks = [t for t in tasks if t.column_id not in fora]
+    if excludeDeprioritized:
+        from relay.dimensions import excluir_despriorizados
+
+        tasks = excluir_despriorizados(tasks, colunas)
     dados = aggregate_dimensions(tasks, done_ids, colunas)
     # totais de primeiro nível: desenvolvimento concluído x testado x finalizado
     from relay.dimensions import delivered_ids as _entregues_api, dev_done_column as _dev_col_api, tested_ids as _testadas_api
@@ -3622,7 +3628,9 @@ def project_metrics_dimensions(project_id: int, exclude: str | None = None, s: S
 
 
 @app.get("/api/projects/{project_id}/metrics/stages")
-def project_metrics_stages(project_id: int, stage: str | None = None, exclude: str | None = None, s: Session = Depends(db)):
+def project_metrics_stages(project_id: int, stage: str | None = None, exclude: str | None = None,
+                           excludeDeprioritized: bool = False,
+                           s: Session = Depends(db)):
     """Quem **chegou** em cada estágio (cumulativo) e o corte por grupo (soma 100%).
 
     "Chegou" = está na coluna ou já passou por ela (ordem das colunas + histórico
@@ -3665,6 +3673,10 @@ def project_metrics_stages(project_id: int, stage: str | None = None, exclude: s
     fora = _parse_exclude(exclude)
     if fora:
         tasks = [t for t in tasks if t.column_id not in fora]
+    if excludeDeprioritized:
+        from relay.dimensions import excluir_despriorizados
+
+        tasks = excluir_despriorizados(tasks, columns)
     dados = compute_stages(tasks, columns, historico)
     resposta = {"projectId": project_id, "excluded": sorted(fora), **dados}
     if stage:
@@ -3679,7 +3691,9 @@ def project_metrics_stages(project_id: int, stage: str | None = None, exclude: s
 
 
 @app.get("/api/projects/{project_id}/metrics/export.pdf")
-def export_project_metrics_pdf(project_id: int, exclude: str | None = None, s: Session = Depends(db)):
+def export_project_metrics_pdf(project_id: int, exclude: str | None = None,
+                               excludeDeprioritized: bool = False,
+                               s: Session = Depends(db)):
     """Relatório de métricas do projeto em PDF (mesmo conteúdo da aba Métricas)."""
     from relay.metrics_pdf import build_metrics_pdf, metrics_pdf_filename
 
@@ -3687,7 +3701,8 @@ def export_project_metrics_pdf(project_id: int, exclude: str | None = None, s: S
     if not project:
         raise HTTPException(404, "Project not found")
     try:
-        pdf = build_metrics_pdf(s, project, exclude_ids=_parse_exclude(exclude))
+        pdf = build_metrics_pdf(s, project, exclude_ids=_parse_exclude(exclude),
+                                exclude_deprioritized=bool(excludeDeprioritized))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(500, f"failed to build PDF: {e}")
     filename = metrics_pdf_filename(project)
@@ -3700,6 +3715,7 @@ def export_project_metrics_pdf(project_id: int, exclude: str | None = None, s: S
 
 class MetricsExportSaveBody(BaseModel):
     exclude: list[int] = []
+    excludeDeprioritized: bool = False
 
 
 @app.post("/api/projects/{project_id}/metrics/export-save")
@@ -3721,7 +3737,8 @@ def export_project_metrics_pdf_save(project_id: int, body: MetricsExportSaveBody
     if not project:
         raise HTTPException(404, "Project not found")
     try:
-        pdf = build_metrics_pdf(s, project, exclude_ids=set(body.exclude or ()))
+        pdf = build_metrics_pdf(s, project, exclude_ids=set(body.exclude or ()),
+                                exclude_deprioritized=bool(body.excludeDeprioritized))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(500, f"failed to build PDF: {e}")
     dest_dir = os.environ.get("RELAY_PDF_EXPORT_DIR") or str(Path.home())
@@ -7107,6 +7124,7 @@ from relay.api import ext_english as _ext_english
 from relay.api import ext_flows as _ext_flows
 from relay.api import ext_insights as _ext_insights
 from relay.api import ext_misc as _ext_misc
+from relay.api import ext_one_on_one as _ext_one_on_one
 from relay.api import ext_techlinks as _ext_techlinks
 
 app.include_router(_ext_board.router)
@@ -7114,6 +7132,7 @@ app.include_router(_ext_english.router)
 app.include_router(_ext_flows.router)
 app.include_router(_ext_insights.router)
 app.include_router(_ext_misc.router)
+app.include_router(_ext_one_on_one.router)
 app.include_router(_ext_techlinks.router)
 
 

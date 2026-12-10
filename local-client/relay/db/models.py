@@ -1488,6 +1488,53 @@ class ApiRequest(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class Person(Base):
+    """Pessoa do módulo 1:1 (workspace-level, sem projeto).
+
+    O diretório de documentos é por pessoa, apontando para o vault onde ficam
+    preparação/plano/roteiro/análise/transcrição e o PDI.
+    """
+
+    __tablename__ = "people"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False)
+    role = Column(String(120), default="")
+    is_leader = Column(Boolean, default=False)  # você conduz o 1:1?
+    doc_dir = Column(String(500), default="")
+    notes = Column(Text, default="")
+    archived_at = Column(DateTime)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class OneOnOne(Base):
+    """Encontro 1:1 de uma pessoa: checklist, notas, plano e análise.
+
+    Não tem projeto nem entra em métricas/relatórios: o conteúdo é de carreira
+    e desenvolvimento. Documentos gerados vão para o diretório da pessoa.
+    """
+
+    __tablename__ = "one_on_ones"
+
+    id = Column(Integer, primary_key=True)
+    person_id = Column(Integer, ForeignKey("people.id", ondelete="CASCADE"), nullable=False)
+    date = Column(String(10), nullable=False)  # AAAA-MM-DD
+    status = Column(String(20), default="PREP")  # PREP | DONE
+    mode = Column(String(20), default="LEAD")    # LEAD (você conduz) | PARTICIPANT
+    checklist_json = Column(Text, default="[]")
+    notes = Column(Text, default="")
+    transcript = Column(Text, default="")
+    plan_md = Column(Text, default="")
+    analysis_md = Column(Text, default="")
+    summary = Column(Text, default="")
+    agreements = Column(Text, default="")
+    plan_path = Column(String(500), default="")
+    analysis_path = Column(String(500), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class ApiCall(Base):
     """Histórico de execução de um request HTTP."""
     __tablename__ = "api_calls"

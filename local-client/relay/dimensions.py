@@ -184,6 +184,26 @@ def backlog_ids(columns) -> set:
     return {c.id for c in columns if (c.order or 0) == primeira}
 
 
+def eh_despriorizado(task) -> bool:
+    """O card tem a label `despriorizado`?"""
+    for lb in getattr(task, "labels", None) or []:
+        nome = (getattr(lb, "name", "") or "").strip().lower()
+        if nome in ("despriorizado", "despriorizada", "despriorizados"):
+            return True
+    return False
+
+
+def excluir_despriorizados(tasks, columns):
+    """Tira do cálculo os despriorizados que ainda estão no backlog.
+
+    A tag sozinha não basta: um card despriorizado que já saiu do To do faz
+    parte do fluxo e deve contar. É no backlog que ele distorce o total e o %
+    (o time decidiu não fazer agora).
+    """
+    atras = backlog_ids(columns)
+    return [t for t in tasks if not (eh_despriorizado(t) and t.column_id in atras)]
+
+
 def backlog_ids_by_project(columns) -> dict:
     """`backlog_ids` por projeto — para telas que agregam vários projetos."""
     por_projeto: dict = {}
