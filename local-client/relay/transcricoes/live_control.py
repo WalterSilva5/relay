@@ -35,7 +35,8 @@ class LiveRecorder:
         self._started_at: datetime | None = None
         self._title = ""
         self._project_id: int | None = None
-        self._context_mode = "project"  # project | workshop
+        self._person_id: int | None = None
+        self._context_mode = "project"  # project | workshop | one_on_one
 
     def status(self) -> dict:
         with self._lock:
@@ -45,11 +46,13 @@ class LiveRecorder:
                 "startedAt": self._started_at.isoformat() if recording and self._started_at else None,
                 "title": self._title if recording else "",
                 "projectId": self._project_id if recording else None,
+                "personId": self._person_id if recording else None,
                 "contextMode": self._context_mode if recording else None,
             }
 
     def start(self, *, mic: bool = True, monitor: bool = True, title: str = "",
-              project_id: int | None = None, context_mode: str = "") -> dict:
+              project_id: int | None = None, person_id: int | None = None,
+              context_mode: str = "") -> dict:
         from relay.transcricoes.audio import (
             RecordingSession,
             default_mic,
@@ -71,17 +74,33 @@ class LiveRecorder:
             self._session = session
             self._started_at = datetime.utcnow()
             self._title = (title or "").strip()
-            # workshop = reunião sem projeto-alvo; sem projeto, o padrão é workshop
+            # 1:1 = conversa de carreira (sem projeto, com pessoa); workshop =
+            # reunião sem projeto-alvo; sem projeto, o padrão é workshop.
             modo = (context_mode or "").strip().lower()
-            self._context_mode = "project" if (modo == "project" and project_id) else (
-                "workshop" if (modo == "workshop" or not project_id) else (modo or "workshop"))
+            if person_id:
+                modo = "one_on_one"
+            self._context_mode = "one_on_one" if (modo == "one_on_one" and person_id) else (
+                "project" if (modo == "project" and project_id) else "workshop")
             self._project_id = project_id if self._context_mode == "project" else None
+            self._person_id = person_id if self._context_mode == "one_on_one" else None
+            nome = None
+            if self._person_id:
+                from relay.db.models import Person, get_session
+
+                s_nome = get_session()
+                try:
+                    pessoa = s_nome.get(Person, self._person_id)
+                    nome = pessoa.name if pessoa else None
+                finally:
+                    s_nome.close()
             return {
                 "recording": True,
                 "startedAt": self._started_at.isoformat(),
                 "mic": mic_src.description if mic_src else None,
                 "monitor": mon_src.description if mon_src else None,
                 "projectId": self._project_id,
+                "personId": self._person_id,
+                "personName": nome,
                 "contextMode": self._context_mode,
             }
 
@@ -95,10 +114,13 @@ class LiveRecorder:
             started_at = self._started_at
             title = self._title
             project_id = self._project_id
+            person_id = self._person_id
+            mode = self._context_mode
             self._session = None
             self._started_at = None
             self._title = ""
             self._project_id = None
+            self._person_id = None
             self._context_mode = "project"
         if session is None or not session.is_recording:
             raise NotRecording("Nenhuma gravação em andamento")
@@ -109,13 +131,27 @@ class LiveRecorder:
         except Exception as e:  # noqa: BLE001
             logger.warning("Falha ao salvar WAV: %s", e)
             raise
+        pessoa_nome = None
+        if person_id:
+            from relay.db.models import Person
+
+            s_nome = get_session()
+            try:
+                pessoa = s_nome.get(Person, person_id)
+                pessoa_nome = pessoa.name if pessoa else None
+            finally:
+                s_nome.close()
         s = get_session()
         try:
+            titulo = title or (f"1:1 {pessoa_nome}" if pessoa_nome else (
+                f"Gravação {started_at.strftime('%d/%m %H:%M')}" if started_at else "Gravação"))
             row = Recording(
-                title=title or f"Gravação {started_at.strftime('%d/%m %H:%M')}" if started_at else "Gravação",
+                title=titulo,
                 duration=duration,
                 audio_path=str(path),
                 project_id=project_id,
+                person_id=person_id,
+                kind="one_on_one" if mode == "one_on_one" else "meeting",
             )
             s.add(row)
             s.commit()

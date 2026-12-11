@@ -6752,7 +6752,10 @@ def _recording_base(r: Recording) -> dict:
     return {
         "id": r.id,
         "projectId": getattr(r, "project_id", None),
-        "contextMode": "project" if getattr(r, "project_id", None) else "workshop",
+        "personId": getattr(r, "person_id", None),
+        "personName": (r.person.name if getattr(r, "person_id", None) and r.person else ""),
+        "contextMode": ("one_on_one" if getattr(r, "person_id", None)
+                        else "project" if getattr(r, "project_id", None) else "workshop"),
         "kind": r.kind or "meeting",
         "title": r.title or "",
         "topic": r.topic or "",
@@ -6836,7 +6839,8 @@ class LiveRecordingStart(BaseModel):
     monitor: bool = True
     title: str = ""
     projectId: Optional[int] = None      # projeto-alvo do contexto
-    contextMode: str = ""                # "project" | "workshop" (vazio = deduz)
+    personId: Optional[int] = None       # 1:1: pessoa (sem projeto)
+    contextMode: str = ""                # "project" | "workshop" | "one_on_one"
 
 
 @app.post("/api/recordings/live/start", status_code=201)
@@ -6850,7 +6854,8 @@ def live_recording_start(body: LiveRecordingStart):
     try:
         return live_recorder.start(
             mic=body.mic, monitor=body.monitor, title=body.title,
-            project_id=body.projectId, context_mode=body.contextMode,
+            project_id=body.projectId, person_id=body.personId,
+            context_mode=body.contextMode,
         )
     except AlreadyRecording as e:
         raise HTTPException(409, str(e))
@@ -7097,6 +7102,47 @@ def analyze_recording(
         "questions": resultado.get("questions", []),
         "sections": _recording_full(r)["sections"] if salvo else None,
     }
+
+
+@app.post("/api/recordings/{rec_id}/to-one-on-one")
+def recording_to_one_on_one(rec_id: int, s: Session = Depends(db)):
+    """Anexa a transcrição/análise da gravação ao 1:1 da pessoa (cria se não houver)."""
+    import json as _json
+
+    from relay.db.models import OneOnOne, Person
+    from relay.one_on_one import checklist_padrao
+
+    r = s.get(Recording, rec_id)
+    if not r:
+        raise HTTPException(404, "Recording not found")
+    if not getattr(r, "person_id", None):
+        raise HTTPException(400, "Gravação não está vinculada a uma pessoa (1:1)")
+    person = s.get(Person, r.person_id)
+    if not person:
+        raise HTTPException(404, "Pessoa não encontrada")
+    dia = (r.created_at.date().isoformat() if r.created_at else datetime.now().date().isoformat())
+    m = (
+        s.query(OneOnOne)
+        .filter(OneOnOne.person_id == person.id, OneOnOne.date == dia)
+        .order_by(OneOnOne.id.desc())
+        .first()
+    )
+    if m is None:
+        modo = "LEAD" if person.is_leader else "PARTICIPANT"
+        m = OneOnOne(
+            person_id=person.id, date=dia, status="DONE", mode=modo,
+            checklist_json=_json.dumps(checklist_padrao(modo), ensure_ascii=False),
+        )
+        s.add(m)
+        s.flush()
+    if r.transcript:
+        m.transcript = r.transcript
+    if r.markdown:
+        m.analysis_md = r.markdown
+    s.commit()
+    s.refresh(m)
+    return {"ok": True, "oneOnOneId": m.id, "personId": person.id,
+            "personName": person.name, "date": m.date}
 
 
 @app.get("/api/recordings/{rec_id}/audio")

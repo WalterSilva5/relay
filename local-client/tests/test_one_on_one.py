@@ -110,3 +110,50 @@ def test_analise_sem_material_e_rejeitada(client, docs):
     m = client.post(f"/api/people/{p['id']}/one-on-ones", json={"date": "2026-12-12"}).json()
     r = client.post(f"/api/one-on-ones/{m['id']}/analyze", json={})
     assert r.status_code == 400
+
+
+def test_gravacao_1a1_anexa_ao_encontro(client, docs):
+    from relay.db.models import Recording, get_session
+
+    p = _pessoa(client, docs)
+    s = get_session()
+    try:
+        r = Recording(
+            title="1:1 Jeferson", kind="one_on_one", person_id=p["id"],
+            transcript="fala do jeferson", markdown="# Análise\nAcordos",
+        )
+        s.add(r)
+        s.commit()
+        s.refresh(r)
+        rec_id = r.id
+    finally:
+        s.close()
+
+    d = client.get(f"/api/recordings/{rec_id}").json()
+    assert d["contextMode"] == "one_on_one"
+    assert d["personName"] == "Jeferson"
+
+    r1 = client.post(f"/api/recordings/{rec_id}/to-one-on-one")
+    assert r1.status_code == 200, r1.text
+    encontro = client.get(f"/api/one-on-ones/{r1.json()['oneOnOneId']}").json()
+    assert encontro["transcript"] == "fala do jeferson"
+    assert "Acordos" in encontro["analysis"]
+
+    # idempotente: mesma gravação cai no mesmo encontro do dia
+    r2 = client.post(f"/api/recordings/{rec_id}/to-one-on-one")
+    assert r2.json()["oneOnOneId"] == r1.json()["oneOnOneId"]
+
+
+def test_gravacao_sem_pessoa_nao_anexa(client):
+    from relay.db.models import Recording, get_session
+
+    s = get_session()
+    try:
+        r = Recording(title="workshop", kind="meeting", transcript="x")
+        s.add(r)
+        s.commit()
+        s.refresh(r)
+        rec_id = r.id
+    finally:
+        s.close()
+    assert client.post(f"/api/recordings/{rec_id}/to-one-on-one").status_code == 400

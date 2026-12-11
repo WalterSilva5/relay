@@ -782,8 +782,10 @@ class Recording(Base):
     id = Column(Integer, primary_key=True)
     kind = Column(String(20), default="meeting")  # meeting | study
     # Projeto-alvo da reunião (contexto). NULL = reunião sem projeto
-    # (workshop, kickoff, estudo): analisa só a transcrição, sem gerar tarefas.
+    # (workshop, kickoff, estudo, 1:1): analisa só a transcrição, sem gerar tarefas.
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"))
+    # 1:1: pessoa do módulo de carreira (NULL = reunião comum/workshop)
+    person_id = Column(Integer, ForeignKey("people.id", ondelete="SET NULL"))
     title = Column(String(255), default="")
     topic = Column(String(255), default="")
     transcript = Column(Text, default="")
@@ -796,6 +798,7 @@ class Recording(Base):
     language = Column(String(20), default="")
     audio_path = Column(String(500), default="")
     tags = Column(Text, default="[]")  # JSON list
+    person = relationship("Person")
     sort_order = Column(Integer, default=0)  # ordenação manual no histórico
     archived_at = Column(DateTime)           # arquivamento (None = ativa)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -865,6 +868,8 @@ def _run_light_migrations(engine):
             radds.append("ALTER TABLE recordings ADD COLUMN live_state_json TEXT")
         if "project_id" not in rcols:
             radds.append("ALTER TABLE recordings ADD COLUMN project_id INTEGER REFERENCES projects(id)")
+        if "person_id" not in rcols:
+            radds.append("ALTER TABLE recordings ADD COLUMN person_id INTEGER REFERENCES people(id)")
         if radds:
             with engine.begin() as conn:
                 for stmt in radds:

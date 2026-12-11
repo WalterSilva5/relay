@@ -3,8 +3,9 @@ import {
   listRecordings, getRecording, updateRecording, deleteRecording,
   archiveRecording, recordingExportUrl, recordingAudioUrl,
   analyzeRecording, getWorkspaces, getProjects, transcribeRecording,
-  startLiveRecording, stopLiveRecording,
+  startLiveRecording, stopLiveRecording, getPeople, toOneOnOne,
 } from '../api.js'
+import { useNavigate } from 'react-router-dom'
 import { getActiveProjectId } from '../components/ProjectSelector.jsx'
 import { t, tf } from '../i18n'
 import Icon from '../components/Icon'
@@ -88,7 +89,11 @@ export default function Reunioes() {
   const [projetos, setProjetos] = useState([])
   const [projetoSelecionado, setProjetoSelecionado] = useState('')
   const [carregandoProjetos, setCarregandoProjetos] = useState(false)
+  const [pessoas, setPessoas] = useState([])
+  const [pessoaSelecionada, setPessoaSelecionada] = useState('')
+  const [carregandoPessoas, setCarregandoPessoas] = useState(false)
   const [iniciando, setIniciando] = useState(false)
+  const nav = useNavigate()
 
   // diálogo de troca de contexto
   const [contextoAberto, setContextoAberto] = useState(false)
@@ -156,6 +161,8 @@ export default function Reunioes() {
   const abrirDialogoGravacao = () => {
     setEtapa('contexto')
     setProjetos([])
+    setPessoas([])
+    setPessoaSelecionada('')
     setProjetoSelecionado(projeto?.id ? String(projeto.id) : '')
     setDialogAberto(true)
   }
@@ -177,16 +184,35 @@ export default function Reunioes() {
     }
   }
 
-  const iniciarGravacao = async (projectId) => {
+  const escolherPessoa = async () => {
+    setEtapa('pessoa')
+    if (pessoas.length) return
+    setCarregandoPessoas(true)
+    try {
+      setPessoas(await getPeople())
+    } catch {
+      setPessoas([])
+    } finally {
+      setCarregandoPessoas(false)
+    }
+  }
+
+  const iniciarGravacao = async (projectId, personId = null) => {
     setIniciando(true)
     setDialogAberto(false)
     try {
-      const r = await startLiveRecording({ projectId, contextMode: projectId ? 'project' : 'workshop' })
+      const r = await startLiveRecording({
+        projectId: projectId || null,
+        personId: personId || null,
+        contextMode: personId ? 'one_on_one' : projectId ? 'project' : 'workshop',
+      })
       setGravando(r)
       toast?.({
-        title: projectId
-          ? tf('Gravando com contexto do projeto #{id}.', { id: projectId })
-          : t('Gravando sem projeto (workshop): a análise não vai gerar tarefas.'),
+        title: personId
+          ? tf('Gravando 1:1 com {nome}.', { nome: r.personName || '' })
+          : projectId
+            ? tf('Gravando com contexto do projeto #{id}.', { id: projectId })
+            : t('Gravando sem projeto (workshop): a análise não vai gerar tarefas.'),
         tone: 'success',
       })
     } catch (e) {
@@ -235,7 +261,9 @@ export default function Reunioes() {
     if (!sel) return
     setAnalisando(true)
     try {
-      const d = await analyzeRecording(sel, projeto?.id ? { projectId: projeto.id } : {})
+      // 1:1 não leva contexto de projeto, mesmo que haja um selecionado na tela.
+      const ctx = detalhe?.personId ? {} : (projeto?.id ? { projectId: projeto.id } : {})
+      const d = await analyzeRecording(sel, ctx)
       setAnalise(d)
     } catch (e) {
       setErro(textoErro(e))
@@ -244,10 +272,25 @@ export default function Reunioes() {
     }
   }
 
+  const salvarNoUmAUm = async () => {
+    if (!detalhe) return
+    try {
+      const r = await toOneOnOne(detalhe.id)
+      toast?.({
+        title: tf('Salvo no 1:1 de {nome}.', { nome: r.personName || '' }),
+        tone: 'success',
+      })
+    } catch (e) {
+      setErro(textoErro(e))
+    }
+  }
+
   const salvarAnalise = async () => {
     if (!sel) return
     try {
-      const d = await analyzeRecording(sel, { projectId: projeto?.id, save: true })
+      const d = detalhe?.personId
+        ? await analyzeRecording(sel, { save: true })
+        : await analyzeRecording(sel, { projectId: projeto?.id, save: true })
       setAnalise(d)
       await abrir(sel)
       toast?.({ title: t('Análise salva na reunião.'), tone: 'success' })
@@ -444,7 +487,9 @@ export default function Reunioes() {
             {t('Parar gravação')}
             {gravando.contextMode === 'project'
               ? ` · ${t('projeto')} #${gravando.projectId}`
-              : ` · ${t('workshop')}`}
+              : gravando.contextMode === 'one_on_one'
+                ? ` · 1:1 ${gravando.personName || ''}`
+                : ` · ${t('workshop')}`}
           </Button>
         ) : (
           <Button onClick={abrirDialogoGravacao}>
@@ -463,7 +508,9 @@ export default function Reunioes() {
             <span>
               {gravando.contextMode === 'project'
                 ? tf('contexto do projeto #{id}', { id: gravando.projectId })
-                : t('sem projeto (workshop): não gera tarefas')}
+                : gravando.contextMode === 'one_on_one'
+                  ? tf('1:1 com {nome}: sem projeto, sem tarefas', { nome: gravando.personName || '' })
+                  : t('sem projeto (workshop): não gera tarefas')}
             </span>
           </div>
         </Card>
@@ -605,17 +652,27 @@ export default function Reunioes() {
                   <Icon name="sparkles" size={14} />
                   {analisando ? t('Analisando...') : t('Analisar reunião')}
                 </Button>
-                <Badge variant={detalhe?.projectId ? 'accent' : 'warning'}>
+                <Badge variant={detalhe?.projectId ? 'accent' : detalhe?.personId ? 'info' : 'warning'}>
                   {detalhe?.projectId
                     ? tf('contexto: projeto #{id}', { id: detalhe.projectId })
-                    : t('workshop · sem projeto')}
+                    : detalhe?.personId
+                      ? tf('1:1 · {nome}', { nome: detalhe.personName || '' })
+                      : t('workshop · sem projeto')}
                 </Badge>
-                <Button variant="ghost" size="sm" onClick={abrirContexto}>{t('Trocar contexto')}</Button>
+                {detalhe?.personId ? (
+                  <Button variant="secondary" size="sm" onClick={salvarNoUmAUm}>
+                    <Icon name="users" size={14} /> {t('Salvar no 1:1')}
+                  </Button>
+                ) : (
+                  <Button variant="ghost" size="sm" onClick={abrirContexto}>{t('Trocar contexto')}</Button>
+                )}
               </div>
               <p className="text-xs text-fg-muted">
                 {detalhe?.projectId
                   ? t('Usa o board, atrasos e dailies do projeto escolhido na gravação.')
-                  : t('Sem projeto: a análise traz aprendizado e sugestões, sem gerar tarefas.')}
+                  : detalhe?.personId
+                    ? t('1:1: sem contexto de projeto e sem gerar tarefas. A transcrição pode ser salva no módulo 1:1.')
+                    : t('Sem projeto: a análise traz aprendizado e sugestões, sem gerar tarefas.')}
               </p>
 
               {analise && (
@@ -651,7 +708,9 @@ export default function Reunioes() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={analise.mode === 'workshop' || analise.usedProjectContext === false ? 'warning' : 'accent'}>
-                      {analise.mode === 'workshop' || analise.usedProjectContext === false
+                      {detalhe?.personId
+                        ? tf('1:1 · {nome}', { nome: detalhe.personName || '' })
+                        : analise.mode === 'workshop' || analise.usedProjectContext === false
                         ? t('workshop · sem projeto')
                         : tf('contexto: projeto #{id}', { id: analise.projectId })}
                     </Badge>
@@ -865,14 +924,32 @@ export default function Reunioes() {
       <Dialog
         open={dialogAberto}
         onOpenChange={setDialogAberto}
-        title={etapa === 'contexto' ? t('Adicionar um projeto como contexto?') : t('Projeto-alvo da reunião')}
+        title={etapa === 'contexto'
+          ? t('Adicionar um projeto como contexto?')
+          : etapa === 'pessoa'
+            ? t('1:1 — quem é a conversa?')
+            : t('Projeto-alvo da reunião')}
         footer={etapa === 'contexto' ? (
           <>
             <Button variant="ghost" onClick={() => setDialogAberto(false)}>{t('Cancelar')}</Button>
             <Button variant="secondary" onClick={() => iniciarGravacao(null)} loading={iniciando}>
               {t('Não, é workshop')}
             </Button>
+            <Button variant="secondary" onClick={escolherPessoa}>
+              <Icon name="users" size={14} /> {t('É um 1:1')}
+            </Button>
             <Button onClick={escolherProjeto}>{t('Sim, escolher projeto')}</Button>
+          </>
+        ) : etapa === 'pessoa' ? (
+          <>
+            <Button variant="ghost" onClick={() => setDialogAberto(false)}>{t('Cancelar')}</Button>
+            <Button
+              onClick={() => iniciarGravacao(null, Number(pessoaSelecionada))}
+              loading={iniciando}
+              disabled={!pessoaSelecionada || carregandoPessoas}
+            >
+              {t('Iniciar gravação')}
+            </Button>
           </>
         ) : (
           <>
@@ -891,9 +968,34 @@ export default function Reunioes() {
           <p
             className="text-sm text-fg-muted"
             dangerouslySetInnerHTML={{
-              __html: t('O contexto do projeto (board, atrasos, dailies) deixa a análise mais concreta. Para workshop, kickoff ou aula, escolha <b>sem projeto</b> — aí a análise vira aprendizado e sugestões, sem gerar tarefas.'),
+              __html: t('O contexto do projeto (board, atrasos, dailies) deixa a análise mais concreta. Para workshop, kickoff, aula ou <b>1:1</b>, escolha sem projeto — a análise vira aprendizado e sugestões, sem gerar tarefas.'),
             }}
           />
+        ) : etapa === 'pessoa' ? (
+          carregandoPessoas ? (
+            <div className="space-y-2" aria-busy="true">
+              <Skeleton h="h-4" w="w-24" />
+              <Skeleton h="h-10" />
+            </div>
+          ) : pessoas.length === 0 ? (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-fg">{t('Nenhuma pessoa no 1:1')}</p>
+              <p className="text-sm text-fg-muted">{t('Cadastre a pessoa e o diretório de documentos dela no módulo 1:1.')}</p>
+              <Button variant="secondary" onClick={() => nav('/um-a-um')}>{t('Ir para o 1:1')}</Button>
+            </div>
+          ) : (
+            <Field label={t('Pessoa do 1:1')}>
+              <Select
+                value={pessoaSelecionada}
+                onValueChange={setPessoaSelecionada}
+                options={pessoas.map((p) => ({
+                  value: String(p.id),
+                  label: p.role ? `${p.name} · ${p.role}` : p.name,
+                }))}
+                placeholder={t('Escolha a pessoa')}
+              />
+            </Field>
+          )
         ) : carregandoProjetos ? (
           <div className="space-y-2" aria-busy="true">
             <Skeleton h="h-4" w="w-24" />

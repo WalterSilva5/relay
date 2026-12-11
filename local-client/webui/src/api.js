@@ -384,6 +384,7 @@ export const closeDay = (note = '') => api.post('/day-closing', { note }).then((
 export const startLiveRecording = (body = {}) =>
   api.post('/recordings/live/start', body).then((r) => r.data)
 export const stopLiveRecording = () => api.post('/recordings/live/stop', {}).then((r) => r.data)
+export const toOneOnOne = (id) => api.post(`/recordings/${id}/to-one-on-one`, {}).then((r) => r.data)
 
 export const transcribeRecording = (id, body = {}) =>
   api.post(`/recordings/${id}/transcribe`, body).then((r) => r.data)
