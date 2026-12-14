@@ -141,6 +141,9 @@ export const getMetricsDimensions = (projectId, exclude, excludeDeprioritized = 
   if (excludeDeprioritized) params.excludeDeprioritized = true
   return api.get(`/projects/${projectId}/metrics/dimensions`, { params }).then((r) => r.data)
 }
+// Roadmap visual automático (trilhas por módulo, fases e marcos)
+export const getProjectRoadmap = (projectId) =>
+  api.get(`/projects/${projectId}/roadmap`).then((r) => r.data)
 export const getMetricsStages = (projectId, exclude, excludeDeprioritized = false) => {
   const params = {}
   if (exclude?.length) params.exclude = exclude.join(',')

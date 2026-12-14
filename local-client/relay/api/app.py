@@ -3690,6 +3690,20 @@ def project_metrics_stages(project_id: int, stage: str | None = None, exclude: s
     return resposta
 
 
+@app.get("/api/projects/{project_id}/roadmap")
+def project_roadmap(project_id: int, s: Session = Depends(db)):
+    """Roadmap visual automático: trilhas por módulo, fases e marcos.
+
+    Pensado para leitura não técnica: sai do board atual, sem cadastro extra.
+    """
+    from relay.roadmap import build_roadmap
+
+    project = s.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    return build_roadmap(s, project)
+
+
 @app.get("/api/projects/{project_id}/metrics/export.pdf")
 def export_project_metrics_pdf(project_id: int, exclude: str | None = None,
                                excludeDeprioritized: bool = False,
