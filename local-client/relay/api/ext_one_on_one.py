@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from relay.db.models import OneOnOne, Person, get_session
 from relay.one_on_one import (
+    analise_heuristica,
     arquivos_do_diretorio,
     checklist_padrao,
     contexto_documentos,
@@ -19,6 +20,8 @@ from relay.one_on_one import (
     gerar_analise,
     gerar_plano,
     ler_documento,
+    plano_heuristico,
+    provedor_explicito,
     salvar_documento,
 )
 
@@ -50,10 +53,18 @@ class MeetingBody(BaseModel):
     summary: Optional[str] = None
     agreements: Optional[str] = None
     checklist: Optional[list[dict]] = None
+    sensitive: Optional[bool] = None  # conteúdo sensível: sem nuvem (heurística + aviso)
 
 
 class AnalyzeBody(BaseModel):
     transcript: Optional[str] = None
+    providerId: Optional[str] = None   # provedor explícito (ex.: local para sensível)
+    allowSensitive: Optional[bool] = None  # confirma envio à nuvem mesmo se sensível
+
+
+class PlanBody(BaseModel):
+    providerId: Optional[str] = None
+    allowSensitive: Optional[bool] = None
 
 
 def _person_dict(p: Person) -> dict:
@@ -105,6 +116,7 @@ def _meeting_dict(m: OneOnOne) -> dict:
         "agreements": m.agreements or "",
         "planPath": m.plan_path or "",
         "analysisPath": m.analysis_path or "",
+        "sensitive": bool(getattr(m, "sensitive", False)),
         "createdAt": m.created_at.isoformat() if m.created_at else None,
     }
 
@@ -253,6 +265,7 @@ def create_meeting(person_id: int, body: MeetingBody, s: Session = Depends(db)):
             ensure_ascii=False,
         ),
         notes=body.notes or "",
+        sensitive=bool(body.sensitive) if body.sensitive is not None else False,
     )
     s.add(m)
     s.commit()
@@ -290,6 +303,8 @@ def update_meeting(meeting_id: int, body: MeetingBody, s: Session = Depends(db))
         m.agreements = body.agreements
     if body.checklist is not None:
         m.checklist_json = json.dumps(body.checklist, ensure_ascii=False)
+    if body.sensitive is not None:
+        m.sensitive = bool(body.sensitive)
     s.commit()
     s.refresh(m)
     return _meeting_dict(m)
@@ -304,14 +319,37 @@ def delete_meeting(meeting_id: int, s: Session = Depends(db)):
 
 
 @router.post("/api/one-on-ones/{meeting_id}/plan")
-def generate_plan(meeting_id: int, s: Session = Depends(db)):
-    from relay.ai.providers import ProviderNotConfigured
+def generate_plan(meeting_id: int, body: PlanBody | None = None,
+                  s: Session = Depends(db)):
+    """Gera o plano do 1:1. Vault é canônico: persiste o arquivo e atualiza o índice.
+
+    Encontro sensível: usa heurística local + aviso, salvo provedor local
+    explícito (`providerId`) ou confirmação (`allowSensitive`).
+    """
+    from relay.ai.providers import ProviderNotConfigured, is_local_provider
 
     m = _meeting(s, meeting_id)
     p = s.query(Person).filter(Person.id == m.person_id).first()
     docs = contexto_documentos(p.doc_dir)
+    provedor = provedor_explicito((body.providerId if body else None) or "")
+    sensivel = bool(getattr(m, "sensitive", False))
+    permitir = bool(body.allowSensitive) if body else False
+    if sensivel and not permitir and not is_local_provider(
+            provedor or _provedor_ativo()):
+        texto = plano_heuristico(p, m)
+        caminho = salvar_documento(
+            p.doc_dir, "plano", p.name, date.fromisoformat(m.date), texto
+        )
+        m.plan_md = texto
+        m.plan_path = caminho or ""
+        if not caminho:
+            m.plan_md += "\n\n> Aviso: sem `doc_dir` válido o plano existe só no banco (índice); configure o diretório da pessoa para o vault ser canônico.\n"
+        s.commit()
+        s.refresh(m)
+        return {"plan": texto, "path": m.plan_path or "", "engine": "heuristic",
+                "sensitive": True, **_meeting_dict(m)}
     try:
-        texto = gerar_plano(p, m, docs)
+        texto = gerar_plano(p, m, docs, provider=provedor)
     except ProviderNotConfigured as e:
         raise HTTPException(400, str(e))
     except Exception as e:  # noqa: BLE001
@@ -320,17 +358,28 @@ def generate_plan(meeting_id: int, s: Session = Depends(db)):
         p.doc_dir, "plano", p.name, date.fromisoformat(m.date), texto
     )
     m.plan_md = texto
-    if caminho:
-        m.plan_path = caminho
+    m.plan_path = caminho or ""
+    if not caminho:
+        m.plan_md += "\n\n> Aviso: sem `doc_dir` válido o plano existe só no banco (índice); configure o diretório da pessoa para o vault ser canônico.\n"
     s.commit()
     s.refresh(m)
-    return {"plan": texto, "path": m.plan_path or "", **_meeting_dict(m)}
+    return {"plan": texto, "path": m.plan_path or "", "engine": "llm",
+            "sensitive": sensivel, **_meeting_dict(m)}
+
+
+def _provedor_ativo() -> dict | None:
+    try:
+        from relay.config import get_active_ai_provider
+
+        return get_active_ai_provider()
+    except Exception:  # noqa: BLE001
+        return None
 
 
 @router.post("/api/one-on-ones/{meeting_id}/analyze")
 def generate_analysis(meeting_id: int, body: AnalyzeBody | None = None,
                       s: Session = Depends(db)):
-    from relay.ai.providers import ProviderNotConfigured
+    from relay.ai.providers import ProviderNotConfigured, is_local_provider
 
     m = _meeting(s, meeting_id)
     p = s.query(Person).filter(Person.id == m.person_id).first()
@@ -341,8 +390,25 @@ def generate_analysis(meeting_id: int, body: AnalyzeBody | None = None,
     if body and body.transcript:
         m.transcript = body.transcript
     docs = contexto_documentos(p.doc_dir)
+    provedor = provedor_explicito((body.providerId if body else None) or "")
+    sensivel = bool(getattr(m, "sensitive", False))
+    permitir = bool(body.allowSensitive) if body else False
+    if sensivel and not permitir and not is_local_provider(
+            provedor or _provedor_ativo()):
+        texto = analise_heuristica(p, m, material)
+        caminho = salvar_documento(
+            p.doc_dir, "analise", p.name, date.fromisoformat(m.date), texto
+        )
+        m.analysis_md = texto
+        m.analysis_path = caminho or ""
+        if not caminho:
+            m.analysis_md += "\n\n> Aviso: sem `doc_dir` válido a análise existe só no banco (índice); configure o diretório da pessoa para o vault ser canônico.\n"
+        s.commit()
+        s.refresh(m)
+        return {"analysis": texto, "path": m.analysis_path or "",
+                "engine": "heuristic", "sensitive": True, **_meeting_dict(m)}
     try:
-        texto = gerar_analise(p, m, docs, material)
+        texto = gerar_analise(p, m, docs, material, provider=provedor)
     except ProviderNotConfigured as e:
         raise HTTPException(400, str(e))
     except Exception as e:  # noqa: BLE001
@@ -351,8 +417,10 @@ def generate_analysis(meeting_id: int, body: AnalyzeBody | None = None,
         p.doc_dir, "analise", p.name, date.fromisoformat(m.date), texto
     )
     m.analysis_md = texto
-    if caminho:
-        m.analysis_path = caminho
+    m.analysis_path = caminho or ""
+    if not caminho:
+        m.analysis_md += "\n\n> Aviso: sem `doc_dir` válido a análise existe só no banco (índice); configure o diretório da pessoa para o vault ser canônico.\n"
     s.commit()
     s.refresh(m)
-    return {"analysis": texto, "path": m.analysis_path or "", **_meeting_dict(m)}
+    return {"analysis": texto, "path": m.analysis_path or "",
+            "engine": "llm", "sensitive": sensivel, **_meeting_dict(m)}

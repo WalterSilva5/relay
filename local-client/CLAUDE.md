@@ -136,6 +136,16 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - `GET/POST /api/daily/{date}` — notas do dia
 - `PATCH /api/daily/{date}/report` — append ao relatório (não sobrescreve)
 
+### Modelo do dia (vault canônico — ADR-0003)
+- Fonte canônica: doc do vault `DD-MM-YYYY - Daily - <tema>.md`; DB (`daily_notes`,
+  `project_daily`) é cache/import; derivados (`daily_advance`, briefing, followup,
+  bullet list, team report) declaram `engine` (`llm|heuristic|empty`) e regenerar é seguro.
+- Nomes na UI: **Doc do dia** (o documento) · **Resumo do dia** (o derivado gerado) ·
+  **Acompanhamento** (geral do dia / semanal da equipe).
+- Tempo: banco em UTC; dia local via `relay/timeutil` (`day_bounds`/`limites_utc` p/ filtrar,
+  `data_local` p/ exibir, `hoje_local()` p/ "hoje"). Exceção: `ai_usage.at` é hora local
+  (análise por horário de trabalho).
+
 ### Estudos
 - `POST/GET /api/study/plans` — planos de estudo
 - `GET/PATCH/DELETE /api/study/plans/{id}` — CRUD plano

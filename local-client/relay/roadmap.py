@@ -36,15 +36,21 @@ def _status(modulo: dict) -> str:
     return "planned"
 
 
-def build_roadmap(session, project) -> dict:
-    from relay.db.models import BoardColumn, Goal, Sprint, Task
+def build_roadmap(session, project, exclude_ids=None,
+                  exclude_deprioritized: bool = True) -> dict:
+    """Roadmap com os mesmos filtros do summary (`exclude`, `excludeDeprioritized`).
+
+    O padrão (`excludeDeprioritized=True`) é o da UI e da rotina automática:
+    despriorizado no backlog fica fora, como nas métricas.
+    """
+    from relay.db.models import BoardColumn, Goal, Sprint
     from relay.dimensions import (
         aggregate_dimensions,
         delivered_ids,
         dev_done_column,
-        excluir_despriorizados,
         tested_ids,
     )
+    from relay.metrics_summary import apply_metric_filters, project_task_pool
 
     colunas = (
         session.query(BoardColumn)
@@ -54,27 +60,9 @@ def build_roadmap(session, project) -> dict:
     )
     done_ids = {c.id for c in colunas if c.is_done}
 
-    tarefas = (
-        session.query(Task)
-        .filter(
-            Task.project_id == project.id,
-            Task.deleted_at == None,  # noqa: E711
-            Task.archived_at == None,  # noqa: E711
-        )
-        .all()
-    )
-    if done_ids:
-        tarefas = list(tarefas) + (
-            session.query(Task)
-            .filter(
-                Task.project_id == project.id,
-                Task.deleted_at == None,  # noqa: E711
-                Task.archived_at != None,  # noqa: E711
-                Task.column_id.in_(done_ids),
-            )
-            .all()
-        )
-    tarefas = excluir_despriorizados(tarefas, colunas)
+    tarefas = project_task_pool(session, project.id, done_ids)
+    tarefas = apply_metric_filters(tarefas, colunas, exclude_ids,
+                                   exclude_deprioritized)
     # tarefa local é lembrete pessoal: não entra no roadmap
     tarefas = [t for t in tarefas if not getattr(t, "is_local", False)]
 
@@ -128,11 +116,23 @@ def build_roadmap(session, project) -> dict:
         .order_by(Sprint.sort_order, Sprint.id)
         .all()
     )
+    # fases = sprints (nome, datas, status e progresso dos cards)
+    # `pct`/`done` usam a regra de entregue (paridade com o summary);
+    # `formal*` usa só a conclusão formal (paridade com o board:
+    # `progress`/`doneCount`). `attention` marca a divergência que confunde
+    # ("100% mas PLANEJADA").
     fases = []
     for sp in sprints:
         da_sprint = [t for t in tarefas if t.sprint_id == sp.id]
         total_s = len(da_sprint)
         done_s = sum(1 for t in da_sprint if t.column_id in entregues_ids)
+        formal_s = sum(1 for t in da_sprint if t.column_id in done_ids)
+        pct_s = _pct(done_s, total_s)
+        attention = None
+        if total_s and pct_s == 100 and sp.status != "CONCLUIDA":
+            attention = "ready_to_close"  # 100% entregue mas sprint ainda aberta
+        elif sp.status == "CONCLUIDA" and pct_s < 100:
+            attention = "closed_incomplete"  # fechada sem tudo entregue
         fases.append({
             "id": sp.id,
             "name": sp.name,
@@ -142,7 +142,10 @@ def build_roadmap(session, project) -> dict:
             "endDate": sp.end_date.date().isoformat() if sp.end_date else None,
             "total": total_s,
             "done": done_s,
-            "pct": _pct(done_s, total_s),
+            "pct": pct_s,
+            "formalDone": formal_s,
+            "formalPct": _pct(formal_s, total_s),
+            "attention": attention,
         })
 
     # metas viram marcos (progresso pelo filtro de cada meta)
@@ -209,6 +212,10 @@ def build_roadmap(session, project) -> dict:
         "sprints": fases,
         "milestones": marcos,
         "next": proximos,
+        "filters": {
+            "excluded": sorted(set(exclude_ids or ())),
+            "excludeDeprioritized": bool(exclude_deprioritized),
+        },
     }
 
 

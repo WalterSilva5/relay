@@ -41,18 +41,25 @@ class LiveRecorder:
     def status(self) -> dict:
         with self._lock:
             recording = self._session is not None and self._session.is_recording
+            from relay.recording_context import context_mode_of, resolve_context
+
+            ctx = resolve_context(project_id=self._project_id, person_id=self._person_id,
+                                  context_mode=self._context_mode)
             return {
                 "recording": recording,
                 "startedAt": self._started_at.isoformat() if recording and self._started_at else None,
                 "title": self._title if recording else "",
                 "projectId": self._project_id if recording else None,
                 "personId": self._person_id if recording else None,
-                "contextMode": self._context_mode if recording else None,
+                "contextMode": context_mode_of(project_id=self._project_id,
+                                               person_id=self._person_id) if recording else None,
+                # campo canônico (P2): "none"|"project"|"person" — aliases acima mantidos.
+                "context": ctx if recording else None,
             }
 
     def start(self, *, mic: bool = True, monitor: bool = True, title: str = "",
               project_id: int | None = None, person_id: int | None = None,
-              context_mode: str = "") -> dict:
+              context_mode: str = "", context: str | None = None) -> dict:
         from relay.transcricoes.audio import (
             RecordingSession,
             default_mic,
@@ -76,11 +83,17 @@ class LiveRecorder:
             self._title = (title or "").strip()
             # 1:1 = conversa de carreira (sem projeto, com pessoa); workshop =
             # reunião sem projeto-alvo; sem projeto, o padrão é workshop.
-            modo = (context_mode or "").strip().lower()
-            if person_id:
-                modo = "one_on_one"
-            self._context_mode = "one_on_one" if (modo == "one_on_one" and person_id) else (
-                "project" if (modo == "project" and project_id) else "workshop")
+            # Campo canônico (P2): context ∈ none|project|person; context_mode
+            # é alias legado. IDs explícitos vencem o alias.
+            from relay.recording_context import resolve_context
+
+            ctx = resolve_context(project_id=project_id, person_id=person_id,
+                                  context=context, context_mode=context_mode)
+            if ctx == "person" and not person_id:
+                ctx = "project" if project_id else "none"
+            if ctx == "project" and not project_id:
+                ctx = "none"
+            self._context_mode = {"person": "one_on_one", "project": "project"}.get(ctx, "workshop")
             self._project_id = project_id if self._context_mode == "project" else None
             self._person_id = person_id if self._context_mode == "one_on_one" else None
             nome = None
@@ -102,6 +115,8 @@ class LiveRecorder:
                 "personId": self._person_id,
                 "personName": nome,
                 "contextMode": self._context_mode,
+                "context": {"one_on_one": "person", "project": "project"}.get(
+                    self._context_mode, "none"),
             }
 
     def stop(self) -> dict:

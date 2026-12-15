@@ -6,6 +6,17 @@ nome da feature que originou a chamada.
 
 A gravação é best-effort: qualquer falha (banco travado, fora de contexto) é
 silenciosa e nunca derruba a chamada de IA.
+
+Limitações conhecidas (P2):
+- `with_structured_output`: o LangChain devolve o objeto parseado, sem
+  `usage_metadata` — a telemetria grava **estimativa** (~4 chars/token sobre
+  mensagens + JSON final), não os contadores reais do provedor.
+- agente LangGraph (`agent.run_agent`): são N chamadas internas (uma por
+  passo ReAct); o invólucro grava **uma linha agregada** com duração total e
+  estimativa de tokens (entrada = histórico, saída = resposta final). Não
+  reflete ferramentas nem passos intermediários.
+- provedores que não informam `usage_metadata` (ex.: alguns gateways)
+  também caem na estimativa.
 """
 from __future__ import annotations
 
@@ -51,6 +62,36 @@ def tokens_da_resposta(resposta) -> tuple[int, int]:
         saida = int(meta.get("output_tokens") or 0)
         return entrada, saida
     except (TypeError, ValueError):
+        return 0, 0
+
+
+def estimar_tokens(texto: str) -> int:
+    """Heurística de tokens (~4 chars/token) para quando o provedor não informa.
+
+    Usada no `with_structured_output` (que devolve o objeto parseado, sem
+    `usage_metadata`) e no agente LangGraph (múltiplas chamadas internas).
+    É estimativa — o painel mostra ordem de grandeza, não fatura exata.
+    """
+    try:
+        return max(1, len(texto or "") // 4)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def estimar_tokens_mensagens(mensagens, resposta_texto: str = "") -> tuple[int, int]:
+    """Estima (entrada, saída) a partir das mensagens + texto final."""
+    try:
+        partes = []
+        for m in mensagens or []:
+            if isinstance(m, (tuple, list)) and len(m) == 2:
+                partes.append(str(m[1] or ""))
+            elif isinstance(m, dict):
+                partes.append(str(m.get("content", "") or ""))
+            else:
+                conteudo = getattr(m, "content", "")
+                partes.append(conteudo if isinstance(conteudo, str) else str(conteudo))
+        return estimar_tokens("\n".join(partes)), estimar_tokens(resposta_texto)
+    except Exception:  # noqa: BLE001
         return 0, 0
 
 
@@ -110,11 +151,11 @@ def total_do_dia(dia: date | None = None) -> int:
 
 def _config_budget() -> dict:
     try:
-        from relay.config import load_config
+        from relay.config import get_ai_budget
 
-        cfg = load_config().get("settings", {}).get("ai_budget", {})
-        limite = int(cfg.get("daily_tokens") or 0)
-        aviso = int(cfg.get("warn_pct") or 80)
+        cfg = get_ai_budget()
+        limite = int(cfg.get("dailyTokens") or 0)
+        aviso = int(cfg.get("warnPct") or 80)
         return {"dailyTokens": max(0, limite), "warnPct": min(99, max(10, aviso))}
     except Exception:  # noqa: BLE001
         return {"dailyTokens": 0, "warnPct": 80}

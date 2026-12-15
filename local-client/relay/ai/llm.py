@@ -114,6 +114,36 @@ def invoke_vision(image_bytes: bytes, prompt: str, mime: str = "image/png",
         raise
 
 
+def _provedor_info(explicito: dict | None = None) -> tuple[str, str]:
+    """(provider_id, model) para a telemetria estimada (best-effort)."""
+    prov = explicito or {}
+    if not prov:
+        try:
+            from relay.config import get_active_ai_provider
+
+            prov = get_active_ai_provider() or {}
+        except Exception:  # noqa: BLE001
+            prov = {}
+    return str(prov.get("id") or ""), str(prov.get("model") or "")
+
+
+def _telemetria_estimada(feature: str, inicio: float, messages,
+                         texto_saida: str, model=None,
+                         prov_explicito: dict | None = None) -> None:
+    """Grava estimativa de tokens (structured output não devolve usage)."""
+    try:
+        from relay.ai import usage as _u
+
+        ein, sout = _u.estimar_tokens_mensagens(messages, texto_saida)
+        pid, pmodel = _provedor_info(prov_explicito)
+        _u.record(feature=feature, provider=pid,
+                  model=pmodel or (_model_id(model) if model is not None else ""),
+                  input_tokens=ein, output_tokens=sout,
+                  duration_ms=int((time.monotonic() - inicio) * 1000))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def invoke_json(messages, schema=None, temperature: float = 0.2,
                 provider: dict | None = None, timeout: int = 120) -> dict:
     """Chamada que retorna um dict.
@@ -138,10 +168,19 @@ def invoke_json(messages, schema=None, temperature: float = 0.2,
             try:
                 result = model.with_structured_output(schema).invoke(messages)
                 if hasattr(result, "model_dump"):
-                    _telemetria(feature, inicio)
+                    # structured output perde o usage_metadata: estima (P2).
+                    _telemetria_estimada(
+                        feature, inicio, messages,
+                        result.model_dump_json() if hasattr(result, "model_dump_json") else str(result),
+                        model=model, prov_explicito=provider)
                     return result.model_dump()
                 if isinstance(result, dict):
-                    _telemetria(feature, inicio)
+                    import json as _json
+
+                    _telemetria_estimada(
+                        feature, inicio, messages,
+                        _json.dumps(result, ensure_ascii=False, default=str),
+                        model=model, prov_explicito=provider)
                     return result
                 logger.info("structured_output devolveu tipo inesperado (%s); fallback", type(result))
             except Exception as e:  # noqa: BLE001

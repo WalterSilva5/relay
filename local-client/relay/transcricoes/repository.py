@@ -22,9 +22,19 @@ def _tags(raw: str) -> list:
 
 def _to_dict(r: Recording) -> dict:
     """Snapshot de uma gravação, com os campos que a view usa."""
+    from relay.recording_context import context_mode_of, normalize_kind, resolve_context
+
     return {
         "rec_id": r.id,
-        "kind": r.kind or "meeting",
+        "kind": normalize_kind(getattr(r, "kind", None)),
+        "context": resolve_context(project_id=getattr(r, "project_id", None),
+                                   person_id=getattr(r, "person_id", None),
+                                   kind=getattr(r, "kind", None)),
+        "context_mode": context_mode_of(project_id=getattr(r, "project_id", None),
+                                        person_id=getattr(r, "person_id", None),
+                                        kind=getattr(r, "kind", None)),
+        "project_id": getattr(r, "project_id", None),
+        "person_id": getattr(r, "person_id", None),
         "title": r.title or "",
         "topic": r.topic or "",
         "transcript": r.transcript or "",
@@ -73,7 +83,8 @@ def save(rec_id, data: dict):
     transcrição sem zerar o resumo já existente.
     """
     fields = ("kind", "title", "topic", "transcript", "markdown", "summary_json",
-              "live_state_json", "duration", "language", "audio_path")
+              "live_state_json", "duration", "language", "audio_path",
+              "project_id", "person_id")
     s = get_session()
     try:
         rec = s.get(Recording, rec_id) if rec_id else None
@@ -83,6 +94,15 @@ def save(rec_id, data: dict):
         for f in fields:
             if f in data:
                 setattr(rec, f, data[f])
+        if "kind" in data:
+            from relay.recording_context import normalize_kind as _norm
+
+            rec.kind = _norm(rec.kind)
+        if "context" in data or "context_mode" in data:
+            from relay.recording_context import apply_context as _apply
+
+            _apply(rec, context=data.get("context"),
+                   context_mode=data.get("context_mode"), kind=data.get("kind"))
         if "tags" in data:
             rec.tags = json.dumps(data["tags"] or [], ensure_ascii=False)
         s.commit()

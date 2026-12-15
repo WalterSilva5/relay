@@ -10,7 +10,9 @@ sem movimento no board, devolve `engine = "empty"`.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
+
+from relay.timeutil import data_local, hoje_local
 
 
 _SYSTEM = """Você acompanha um projeto de desenvolvimento pelo quadro kanban.
@@ -71,7 +73,7 @@ def _facts(session, project) -> dict:
         )
         .all()
     )
-    hoje = date.today()
+    hoje = hoje_local()
     em_teste = [t for t in tasks if t.column_id in entregues]
     testados = [t for t in tasks if t.column_id in testadas]
     concluidos = [t for t in tasks if t.column_id in dev_ids]
@@ -152,7 +154,8 @@ def _facts(session, project) -> dict:
         "mod_em_teste": em_teste_agora,
         "mod_nao_iniciados": nao_iniciados,
         "parados": [(t.code, t.title, t.assignee or "sem dono",
-                     (hoje - t.updated_at.date()).days if t.updated_at else "?")
+                     # updated_at é UTC: a idade "há N dias" usa o dia local
+                     (hoje - (data_local(t.updated_at) or hoje)).days if t.updated_at else "?")
                     for t in parados[:6]],
         "n_parados": len(parados),
         "vencidas": [(t.code, t.title, t.due_date.date().isoformat())
@@ -259,7 +262,7 @@ def get_followup(session, project_id: int, *, refresh: bool = False,
     project = session.query(Project).filter(Project.id == project_id).first()
     if project is None:
         raise ValueError(f"projeto {project_id} não encontrado")
-    hoje = date.today().isoformat()
+    hoje = hoje_local().isoformat()
 
     if not refresh:
         salvo = session.query(ProjectFollowup).filter(

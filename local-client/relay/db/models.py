@@ -344,7 +344,14 @@ class Label(Base):
 
 
 class Member(Base):
-    """Responsável do projeto: lista atribuível aos cards (filtro + métricas)."""
+    """Responsável do projeto: lista atribuível aos cards (filtro + métricas).
+
+    Escopo: **por projeto** (o assignee do card é texto livre e as métricas
+    contam por nome). `person_id` é um vínculo **opcional** com `people`
+    (módulo 1:1, por workspace): quando preenchido, identifica que este
+    responsável é aquela pessoa (1:1/PDI). Nulo = sem vínculo, comportamento
+    antigo preservado — métricas/weekly continuam por nome e nada quebra.
+    """
 
     __tablename__ = "members"
 
@@ -352,9 +359,12 @@ class Member(Base):
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(100), nullable=False)
     color = Column(String(20))
+    # vínculo opcional com a pessoa do 1:1 (workspace-level); NULL = sem vínculo
+    person_id = Column(Integer, ForeignKey("people.id", ondelete="SET NULL"))
     created_at = Column(DateTime, default=datetime.utcnow)
 
     project = relationship("Project", back_populates="members")
+    person = relationship("Person")
 
 
 MEMBER_COLORS = [
@@ -386,6 +396,37 @@ def get_or_create_member(session, project_id: int, name: str):
     session.add(m)
     session.flush()
     return m
+
+
+def link_member_to_person(session, member_id: int, person_id: int | None):
+    """Vincula um Member a uma Person (ou desvincula com None).
+
+    Só valida existência; o vínculo é metadado — métricas continuam por nome.
+    """
+    m = session.query(Member).filter(Member.id == member_id).first()
+    if m is None:
+        raise ValueError("Member não encontrado")
+    if person_id is None:
+        m.person_id = None
+        session.flush()
+        return m
+    p = session.query(Person).filter(Person.id == person_id).first()
+    if p is None:
+        raise ValueError("Person não encontrada")
+    m.person_id = p.id
+    session.flush()
+    return m
+
+
+def suggest_person_for_member(session, member_name: str):
+    """Sugere a Person com o mesmo nome (case-insensitive) para vínculo manual."""
+    nome = (member_name or "").strip()
+    if not nome:
+        return None
+    return (session.query(Person)
+            .filter(Person.name.ilike(nome),
+                    Person.archived_at == None)  # noqa: E711
+            .first())
 
 
 def member_stats(session, project_id: int) -> list[dict]:
@@ -968,6 +1009,17 @@ def _run_light_migrations(engine):
         if "docs_path" not in spcols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE study_plans ADD COLUMN docs_path VARCHAR(500) DEFAULT ''"))
+    if "one_on_ones" in tables:
+        ocols = {c["name"] for c in insp.get_columns("one_on_ones")}
+        if "sensitive" not in ocols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE one_on_ones ADD COLUMN sensitive BOOLEAN DEFAULT 0"))
+                conn.execute(text("UPDATE one_on_ones SET sensitive = 0 WHERE sensitive IS NULL"))
+    if "members" in tables:
+        mcols = {c["name"] for c in insp.get_columns("members")}
+        if "person_id" not in mcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE members ADD COLUMN person_id INTEGER REFERENCES people(id)"))
 
 
 def init_db(db_path=None):
@@ -1518,6 +1570,12 @@ class OneOnOne(Base):
 
     Não tem projeto nem entra em métricas/relatórios: o conteúdo é de carreira
     e desenvolvimento. Documentos gerados vão para o diretório da pessoa.
+
+    Fonte da verdade (P2): o **vault é canônico** (arquivos
+    `plano-1-1-*`/`analise-1-1-*` no `doc_dir` da pessoa); o banco guarda só o
+    **índice** (`plan_md`/`analysis_md` + `plan_path`/`analysis_path`) para
+    listagem rápida. Ao gerar plano/análise, sempre persistir o arquivo no
+    vault e atualizar o índice na mesma transação.
     """
 
     __tablename__ = "one_on_ones"
@@ -1536,6 +1594,9 @@ class OneOnOne(Base):
     agreements = Column(Text, default="")
     plan_path = Column(String(500), default="")
     analysis_path = Column(String(500), default="")
+    # Conteúdo sensível (P2): quando True, plano/análise NÃO chamam a nuvem —
+    # forçam heurística local + aviso, salvo provedor local explícito.
+    sensitive = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

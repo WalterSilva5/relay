@@ -380,25 +380,108 @@ def set_active_ai_provider(provider_id: str):
 # ---------------------------------------------------------------------------
 # Teto diário de tokens (evita surpresa na fatura e mostra controle)
 # ---------------------------------------------------------------------------
+# P2: por workspace (em `<workspace>/settings.json`), com migração do global.
+# Leitura mantém compat: workspace → global → padrão.
 
-def get_ai_budget() -> dict:
-    cfg = load_config().get("settings", {}).get("ai_budget", {}) or {}
+def _workspace_settings_file(ws_id: str | None = None) -> Path:
+    ws = ws_id or get_active_workspace_id()
+    pasta = WORKSPACES_DIR / ws
+    pasta.mkdir(parents=True, exist_ok=True)
+    return pasta / "settings.json"
+
+
+def _load_workspace_settings(ws_id: str | None = None) -> dict:
+    arquivo = _workspace_settings_file(ws_id)
+    if arquivo.exists():
+        try:
+            dados = json.loads(arquivo.read_text())
+            if isinstance(dados, dict):
+                return dados
+        except (json.JSONDecodeError, OSError):
+            pass
+    return {}
+
+
+def _save_workspace_settings(dados: dict, ws_id: str | None = None) -> None:
+    _workspace_settings_file(ws_id).write_text(
+        json.dumps(dados, indent=2, ensure_ascii=False))
+
+
+def _migrate_global_settings_once(ws_id: str | None = None) -> None:
+    """Migra ai_budget/daily_routine do global para o workspace (uma vez).
+
+    Só copia o que o workspace ainda não tem; nunca sobrescreve o workspace.
+    Mantém o global intacto para leitura de fallback.
+    """
+    try:
+        ws_dados = _load_workspace_settings(ws_id)
+        global_cfg = load_config().get("settings", {}) or {}
+        mudou = False
+        for chave in ("ai_budget", "daily_routine"):
+            if chave not in ws_dados and chave in global_cfg:
+                ws_dados[chave] = global_cfg[chave]
+                mudou = True
+        if mudou:
+            _save_workspace_settings(ws_dados, ws_id)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def get_ai_budget(ws_id: str | None = None) -> dict:
+    _migrate_global_settings_once(ws_id)
+    ws = _load_workspace_settings(ws_id).get("ai_budget", {}) or {}
+    if not ws:
+        ws = load_config().get("settings", {}).get("ai_budget", {}) or {}
     return {
-        "dailyTokens": max(0, int(cfg.get("daily_tokens") or 0)),
-        "warnPct": min(99, max(10, int(cfg.get("warn_pct") or 80))),
+        "dailyTokens": max(0, int(ws.get("daily_tokens") or 0)),
+        "warnPct": min(99, max(10, int(ws.get("warn_pct") or 80))),
     }
 
 
-def set_ai_budget(daily_tokens: int | None = None, warn_pct: int | None = None) -> dict:
-    atual = get_ai_budget()
+def set_ai_budget(daily_tokens: int | None = None, warn_pct: int | None = None,
+                  ws_id: str | None = None) -> dict:
+    atual = get_ai_budget(ws_id)
     novo = {
         "daily_tokens": max(0, int(daily_tokens)) if daily_tokens is not None else atual["dailyTokens"],
         "warn_pct": min(99, max(10, int(warn_pct))) if warn_pct is not None else atual["warnPct"],
     }
-    cfg = load_config()
-    cfg.setdefault("settings", {})["ai_budget"] = novo
-    save_config(cfg)
-    return get_ai_budget()
+    dados = _load_workspace_settings(ws_id)
+    dados["ai_budget"] = novo
+    _save_workspace_settings(dados, ws_id)
+    return get_ai_budget(ws_id)
+
+
+def get_daily_routine_settings(ws_id: str | None = None) -> dict:
+    """Rotina do dia por workspace (migra do global na primeira leitura)."""
+    from relay.daily_routine import DEFAULTS, _valido_hhmm
+
+    _migrate_global_settings_once(ws_id)
+    cfg = _load_workspace_settings(ws_id).get("daily_routine", {}) or {}
+    if not cfg:
+        cfg = load_config().get("settings", {}).get("daily_routine", {}) or {}
+    return {
+        "enabled": bool(cfg.get("enabled", DEFAULTS["enabled"])),
+        "reports": _valido_hhmm(cfg.get("reports"), DEFAULTS["reports"]),
+        "pdf": _valido_hhmm(cfg.get("pdf"), DEFAULTS["pdf"]),
+    }
+
+
+def set_daily_routine_settings(enabled: bool | None = None,
+                               reports: str | None = None,
+                               pdf: str | None = None,
+                               ws_id: str | None = None) -> dict:
+    from relay.daily_routine import DEFAULTS, _valido_hhmm
+
+    atual = get_daily_routine_settings(ws_id)
+    novo = {
+        "enabled": atual["enabled"] if enabled is None else bool(enabled),
+        "reports": _valido_hhmm(reports, atual["reports"]) if reports is not None else atual["reports"],
+        "pdf": _valido_hhmm(pdf, atual["pdf"]) if pdf is not None else atual["pdf"],
+    }
+    dados = _load_workspace_settings(ws_id)
+    dados["daily_routine"] = novo
+    _save_workspace_settings(dados, ws_id)
+    return novo
 
 
 def delete_workspace(ws_id: str) -> bool:

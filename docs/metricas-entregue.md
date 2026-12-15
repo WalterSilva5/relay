@@ -171,6 +171,82 @@ usar entregue no `summary.done` e nos cortes por tipo/prioridade/projeto.
 Novo helper em `relay/dimensions.py`: `delivered_ids_by_project(columns)`,
 usado pelas telas que agregam vários projetos (webui/API/GUI).
 
+## Contrato único de métricas — `GET /metrics/summary` (dez/2026)
+
+Um só endpoint responde "como está o projeto" com os mesmos números da UI,
+do PDF, do roadmap e da rotina automática:
+
+```
+GET /api/projects/{id}/metrics/summary?exclude=<ids>&excludeDeprioritized=true
+```
+
+- `overall` — totais de primeiro nível (`total`, `done`/`pct`, `tested`/`testedPct`,
+  `developed`/`developedPct`, `open`, `local`, `modules`, `modulesDone`);
+- `modules` / `sprints` / `milestones` / `next` — o mesmo conteúdo do roadmap,
+  calculado com os **mesmos filtros** (paridade UI vs roadmap vs PDF);
+- `flags` — o que foi aplicado (`excluded`, `excludeDeprioritized`,
+  `developmentColumn`), para a UI mostrar "X fora do cálculo";
+- `columnKinds` — `{coluna_id: stage_kind}` (ver tabela abaixo), para o
+  frontend não inferir estágio por nome.
+
+Ponto de verdade server-side: `relay/metrics_summary.py`
+(`project_task_pool` + `apply_metric_filters` + `build_metrics_summary`).
+`dimensions`, `stages`, `roadmap`, `collect_metrics` (PDF) e a rotina usam a
+mesma filtragem. Endpoints antigos mantidos por compatibilidade.
+
+Filtros:
+
+| Filtro | Efeito | Padrão UI | Rotina PDF |
+|---|---|---|---|
+| `exclude=<ids>` | colunas fora do cálculo (checkboxes em "Posição no fluxo") | — | — |
+| `excludeDeprioritized=true` | despriorizados ainda no backlog ficam fora | **ligado** | **ligado** |
+
+A rotina automática (`daily_routine._executar("pdf")`) usa
+`exclude_deprioritized=True` — o PDF agendado mostra os mesmos números da tela.
+
+### `stage_kind` explícito por coluna
+
+`relay/dimensions.py::stage_kind_for_column(col)` é o ponto único da
+inferência por nome (precedência: conclusão formal > testado > em teste >
+Dev Box > fluxo). O frontend espelha em `webui/src/metricsStages.js` só para
+o cálculo local imediato — quando o summary chega, vale `columnKinds`.
+
+| `stage_kind` | Colunas | Conta como |
+|---|---|---|
+| `done` | `is_done` (ex. `Done`) | em teste + testado |
+| `tested` | `Verified`, `Accepted` (+ variações PT) | em teste + testado |
+| `delivered` | `In Test`, `Em teste` (+ variações) | em teste (ainda não testado) |
+| `development` | `Dev Box` | dev concluído |
+| `flow` | resto (inclui `Rework`) | — |
+
+### Sprint 100% mas status PLANEJADA
+
+Duas leituras diferentes, lado a lado — não é bug, é o que cada uma mede:
+
+- roadmap/summary `pct`/`done` = **entregue** (In Test em diante);
+- board `progress`/`doneCount` (e sprint `complete`/retrospectiva) = **conclusão
+  formal** (só `Done`) — sprint fecha com `Done`, não com "em teste".
+
+Por isso a fase do roadmap traz os dois (`pct` + `formalPct`/`formalDone`) e
+o campo `attention`:
+
+| `attention` | Significado |
+|---|---|
+| `ready_to_close` | 100% entregue mas sprint ainda aberta (PLANEJADA/ATIVA) — hora de concluir |
+| `closed_incomplete` | sprint CONCLUIDA sem tudo entregue |
+| `null` | sem divergência |
+
+A UI mostra o selo "pronta p/ concluir" / "fechada incompleta" na aba Roadmap.
+
+## Glossário (vale para UI, PDF, roadmap e agentes)
+
+| Termo | Significado | Ponto de verdade |
+|---|---|---|
+| **em teste** (`done`, `% Finalizado`) | conclusão formal + In Test/Verified/Accepted | `delivered_ids` |
+| **testado** (`tested`) | Verified em diante (já passou pelo In Test) | `tested_ids` |
+| **dev concluído** (`developed`) | Dev Box ou depois (sem Dev Box: conclusão formal) | `dev_done_column` |
+| **conclusão formal** (`done_at`, sprint `progress`, lead time, `completedInWeek`) | só a coluna de conclusão (`is_done`) | `column.is_done` |
+
 ## Testes
 
 `local-client/tests/test_entregue_consistencia.py` monta um board completo pela

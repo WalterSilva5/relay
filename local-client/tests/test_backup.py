@@ -45,7 +45,8 @@ def test_backup_cria_copia_consistente_do_banco(client, tmp_path):
 
     # o arquivo existe e é um banco válido com os mesmos dados
     assert (tmp_path / "backups" / info["file"]).exists()
-    con = sqlite3.connect(info["path"])
+    assert "path" not in info, "API de backup não pode expor caminho absoluto"
+    con = sqlite3.connect(tmp_path / "backups" / info["file"])
     try:
         tarefas = con.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
         projetos = con.execute("SELECT COUNT(*) FROM projects").fetchone()[0]

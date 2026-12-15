@@ -201,9 +201,12 @@ export default function Reunioes() {
     setIniciando(true)
     setDialogAberto(false)
     try {
+      // Campo canônico P2: context (none|project|person); contextMode mantido como alias.
+      const context = personId ? 'person' : projectId ? 'project' : 'none'
       const r = await startLiveRecording({
         projectId: projectId || null,
         personId: personId || null,
+        context,
         contextMode: personId ? 'one_on_one' : projectId ? 'project' : 'workshop',
       })
       setGravando(r)
@@ -407,7 +410,12 @@ export default function Reunioes() {
     setContextoAberto(false)
     try {
       const novo = contextoSelecionado ? Number(contextoSelecionado) : null
-      await updateRecording(sel, { projectId: novo })
+      // Canônico P2: context + projectId; contextMode segue como alias para compat.
+      await updateRecording(sel, {
+        projectId: novo,
+        context: novo ? 'project' : 'none',
+        contextMode: novo ? 'project' : 'workshop',
+      })
       await abrir(sel)
       toast?.({
         title: novo
@@ -454,6 +462,7 @@ export default function Reunioes() {
                 { value: 'all', label: t('Todos os tipos') },
                 { value: 'meeting', label: t('Reuniões') },
                 { value: 'study', label: t('Estudos') },
+                { value: 'one_on_one', label: t('1:1') },
               ]}
             />
           </div>

@@ -67,7 +67,16 @@ app = FastAPI(title="Relay Local", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    # Superfície mínima: a web UI é servida na mesma origem, então o navegador
+    # nem precisa de CORS. Libera só loopback (dev via Vite em outra porta e
+    # porta customizada via -p/RELAY_PORT) + "null" (shell file://) e os
+    # esquemas de WebView embutida (tauri/wails/app). Site externo qualquer
+    # (http://evil.com) NÃO recebe Access-Control-Allow-Origin.
+    # Fallback p/ Electron/Tauri/WebView: carregue a UI na mesma origem
+    # (http://127.0.0.1:9777/) e CORS nem entra no caminho; se o shell usar
+    # esquema customizado, adicione-o ao allow_origin_regex abaixo.
+    allow_origins=["http://127.0.0.1:9777", "http://localhost:9777", "null"],
+    allow_origin_regex=r"(https?|tauri|wails|app)://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -86,6 +95,94 @@ async def _log_erros_api(request, call_next):
             flush=True,
         )
     return resposta
+
+
+# ---------------------------------------------------------------------------
+# Fronteira de confiança: bloqueia site externo lendo as APIs sensíveis.
+#
+# O servidor escuta só em loopback (127.0.0.1), mas qualquer site que a vítima
+# visite no mesmo navegador consegue fazer fetch(http://127.0.0.1:9777/...)
+# — o DNS rebinding / CSRF de leitura contorna o bind. A defesa aqui é fraca
+# de propósito para não quebrar os clientes legítimos:
+#
+# - sem Origin/Referer (curl, agentes locais, TestClient, shell Electron que
+#   carrega a UI na mesma origem) → passa;
+# - Origin "null" (WebView file://) ou esquema não-http (tauri://, wails://,
+#   app://) → passa (fallback documentado p/ shells embutidos);
+# - Origin/Referer http(s) com host loopback (localhost, 127.0.0.1, ::1,
+#   qualquer porta — cobre dev Vite e -p customizada) → passa;
+# - Sec-Fetch-Site: cross-site → bloqueia (navegador moderno avisa);
+# - Host não-loopback (DNS rebinding: evil.com → 127.0.0.1) → bloqueia;
+# - resto (site externo lendo settings/backup/áudio/uso de IA) → 403.
+#
+# Rotas sensíveis: settings (vaza chave se regressar), backup (banco
+# inteiro), áudio de gravações, telemetria de IA e gatilhos da rotina.
+# Rotas de board/tasks ficam fora: o dano de um site externo lê-las é menor
+# e agentes/atalhos legados não mandam Origin.
+# ---------------------------------------------------------------------------
+
+_ROTAS_SENSIVEIS = (
+    "/api/settings",
+    "/api/backup",
+    "/api/ai/",
+    "/api/recordings",
+    "/api/daily-routine",
+    "/api/day-closing",
+    "/api/daily-startup",
+)
+
+_HOSTS_LOOPBACK = {"localhost", "127.0.0.1", "::1", "[::1]", "testserver"}
+
+
+def _host_eh_loopback(host: str | None) -> bool:
+    if not host:
+        return False
+    return host.split(":")[0].strip("[]").lower() in _HOSTS_LOOPBACK
+
+
+def _origem_http_nao_local(valor: str | None) -> bool:
+    """True se Origin/Referer é http(s) de fora do loopback (site externo)."""
+    if not valor:
+        return False
+    v = valor.strip()
+    if not v or v == "null":
+        return False
+    from urllib.parse import urlparse
+
+    try:
+        u = urlparse(v)
+    except ValueError:
+        return True
+    if u.scheme not in ("http", "https"):
+        return False  # tauri://, app://, file:// → fallback dos shells
+    return not _host_eh_loopback(u.hostname or "")
+
+
+@app.middleware("http")
+async def _bloqueio_site_externo(request, call_next):
+    from fastapi.responses import JSONResponse
+
+    caminho = request.url.path
+    if (
+        request.method != "OPTIONS"
+        and caminho.startswith(_ROTAS_SENSIVEIS)
+    ):
+        fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
+        origem = request.headers.get("origin")
+        referer = request.headers.get("referer")
+        host = request.headers.get("host")
+        bloqueado = (
+            fetch_site == "cross-site"
+            or _origem_http_nao_local(origem)
+            or (not origem and _origem_http_nao_local(referer))
+            or (bool(origem or referer or fetch_site) and not _host_eh_loopback(host))
+        )
+        if bloqueado:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "cross-site bloqueado (origem externa)"},
+            )
+    return await call_next(request)
 
 
 # ---------------------------------------------------------------------------
@@ -3559,6 +3656,29 @@ def _parse_exclude(raw: str | None) -> set[int]:
     return saidos
 
 
+@app.get("/api/projects/{project_id}/metrics/summary")
+def project_metrics_summary(project_id: int, exclude: str | None = None,
+                            excludeDeprioritized: bool = False,
+                            s: Session = Depends(db)):
+    """Contrato único de métricas: overall + modules/sprints/milestones/next + flags.
+
+    Mesmos filtros dos endpoints legados (`exclude`, `excludeDeprioritized`):
+    o que a UI, o PDF, o roadmap e a rotina automática mostram vem daqui
+    (ou da mesma função server-side, `relay.metrics_summary`).
+    Endpoints antigos (`dimensions`, `stages`, `roadmap`) mantidos por compat.
+    """
+    from relay.metrics_summary import build_metrics_summary
+
+    project = s.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    return build_metrics_summary(
+        s, project,
+        exclude_ids=_parse_exclude(exclude),
+        exclude_deprioritized=bool(excludeDeprioritized),
+    )
+
+
 @app.get("/api/projects/{project_id}/metrics/dimensions")
 def project_metrics_dimensions(project_id: int, exclude: str | None = None,
                                excludeDeprioritized: bool = False,
@@ -3608,7 +3728,7 @@ def project_metrics_dimensions(project_id: int, exclude: str | None = None,
         tasks = excluir_despriorizados(tasks, colunas)
     dados = aggregate_dimensions(tasks, done_ids, colunas)
     # totais de primeiro nível: desenvolvimento concluído x testado x finalizado
-    from relay.dimensions import delivered_ids as _entregues_api, dev_done_column as _dev_col_api, tested_ids as _testadas_api
+    from relay.dimensions import column_kinds as _kinds, delivered_ids as _entregues_api, dev_done_column as _dev_col_api, tested_ids as _testadas_api
     _cd = _dev_col_api(colunas)
     _dev_ids = {c.id for c in colunas if _cd is not None and c.order >= _cd.order} or set(done_ids)
     _entregues = _entregues_api(colunas, done_ids)
@@ -3624,6 +3744,8 @@ def project_metrics_dimensions(project_id: int, exclude: str | None = None,
     dados["testedPct"] = round(_tested_n / _tot_n * 100) if _tot_n else 0
     dados["developed"] = _dev_n
     dados["developedPct"] = round(_dev_n / _tot_n * 100) if _tot_n else 0
+    # mapa explícito coluna -> estágio (fonte para o frontend não inferir por nome)
+    dados["columnKinds"] = {str(k): v for k, v in _kinds(colunas).items()}
     return {"projectId": project_id, "excluded": sorted(fora), **dados}
 
 
@@ -3691,17 +3813,22 @@ def project_metrics_stages(project_id: int, stage: str | None = None, exclude: s
 
 
 @app.get("/api/projects/{project_id}/roadmap")
-def project_roadmap(project_id: int, s: Session = Depends(db)):
+def project_roadmap(project_id: int, exclude: str | None = None,
+                    excludeDeprioritized: bool = True,
+                    s: Session = Depends(db)):
     """Roadmap visual automático: trilhas por módulo, fases e marcos.
 
     Pensado para leitura não técnica: sai do board atual, sem cadastro extra.
+    Aceita os mesmos filtros do summary (`exclude`, `excludeDeprioritized` —
+    padrão `True`, igual à UI e à rotina automática).
     """
     from relay.roadmap import build_roadmap
 
     project = s.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(404, "Project not found")
-    return build_roadmap(s, project)
+    return build_roadmap(s, project, exclude_ids=_parse_exclude(exclude),
+                         exclude_deprioritized=bool(excludeDeprioritized))
 
 
 @app.get("/api/projects/{project_id}/metrics/export.pdf")
@@ -5371,6 +5498,41 @@ class SettingsUpdate(BaseModel):
     meetingContext: Optional[dict] = None
 
 
+def _public_provider(p: dict) -> dict:
+    """Cópia do provedor SEM a chave: api_key vira "" + hasKey booleano.
+
+    A chave fica só no ai.json do workspace (chmod 0600); a API nunca a
+    devolve — qualquer site/aba com acesso à rede local leria de graça.
+    """
+    q = dict(p or {})
+    chave = str(q.get("api_key") or "")
+    q["api_key"] = ""
+    q["hasKey"] = bool(chave.strip())
+    return q
+
+
+def _merge_providers_keep_keys(recebidos: list) -> list:
+    """Mescla o PUT com o salvo: campo vazio = manter a chave guardada.
+
+    O frontend manda api_key="" quando o usuário não digitou nada (só tem
+    hasKey); sem isso, cada salvamento apagaria a chave. hasKey nunca é
+    persistido — é só sinal da API para a UI.
+    """
+    from relay.config import list_ai_providers
+
+    salvos = {p.get("id"): p for p in list_ai_providers()}
+    saida = []
+    for p in (recebidos or []):
+        q = dict(p or {})
+        q.pop("hasKey", None)
+        pid = q.get("id")
+        nova = str(q.get("api_key") or "")
+        if not nova.strip() and pid in salvos:
+            q["api_key"] = salvos[pid].get("api_key") or ""
+        saida.append(q)
+    return saida
+
+
 def _settings_dict() -> dict:
     from relay.config import (
         get_active_ai_provider,
@@ -5397,7 +5559,7 @@ def _settings_dict() -> dict:
         "language": get_language(),
         "workspaceId": ws_id,
         "workspaceName": ws_nome,
-        "aiProviders": list_ai_providers(),
+        "aiProviders": [_public_provider(p) for p in list_ai_providers()],
         "activeProviderId": active["id"] if active else None,
         "claudeCli": cli,
         "whisperModel": cron.get("whisper_model", "small"),
@@ -5484,7 +5646,7 @@ def put_settings(body: SettingsUpdate):
     if body.language:
         set_language(body.language)
     if body.aiProviders is not None:
-        save_ai_providers(body.aiProviders, active_id=body.activeProviderId)
+        save_ai_providers(_merge_providers_keep_keys(body.aiProviders), active_id=body.activeProviderId)
     elif body.activeProviderId:
         set_active_ai_provider(body.activeProviderId)
     if body.whisperModel:
@@ -6711,10 +6873,11 @@ def create_backup(todos: bool = Query(False, alias="all")):
             _copia_sqlite(origem, alvo)
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(500, f"Falha ao copiar {origem.name}: {exc}") from exc
+        # Sem "path": caminho absoluto do servidor não sai na API — o cliente
+        # monta o download só com o nome (GET /api/backup/{file}).
         criados.append({
             "workspace": workspace,
             "file": alvo.name,
-            "path": str(alvo),
             "bytes": alvo.stat().st_size,
         })
 
@@ -6740,13 +6903,25 @@ def list_backups(limit: int = 20):
         "backups": [
             {
                 "file": p.name,
-                "path": str(p),
                 "bytes": p.stat().st_size,
                 "createdAt": datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="seconds"),
             }
             for p in arquivos
         ],
     }
+
+
+_BACKUP_NOME_RE = None  # compilado sob demanda (evita import re no topo)
+
+
+def _backup_nome_valido(nome: str) -> bool:
+    """Só nomes gerados pelo próprio backup: relay-<ws>-<data-hora>.db."""
+    import re
+
+    global _BACKUP_NOME_RE
+    if _BACKUP_NOME_RE is None:
+        _BACKUP_NOME_RE = re.compile(r"^relay-[A-Za-z0-9][A-Za-z0-9_.-]*\.db$")
+    return bool(_BACKUP_NOME_RE.match(nome or ""))
 
 
 @app.get("/api/backup/{nome}")
@@ -6756,6 +6931,9 @@ def download_backup(nome: str):
 
     from fastapi.responses import FileResponse
 
+    # nome fora do padrão nem chega ao disco (barra, .., extensão estranha)
+    if not _backup_nome_valido(nome):
+        raise HTTPException(404, "Backup not found")
     destino_dir = _backup_dir().resolve()
     alvo = (destino_dir / nome).resolve()
     # só serve arquivo que está de fato dentro da pasta e com nome de backup
@@ -6774,6 +6952,7 @@ def download_backup(nome: str):
 class RecordingUpdate(BaseModel):
     title: Optional[str] = None
     projectId: Optional[int] = None   # projeto-alvo do contexto (None = workshop)
+    personId: Optional[int] = None    # 1:1: pessoa (None = mantém)
     topic: Optional[str] = None
     transcript: Optional[str] = None
     markdown: Optional[str] = None
@@ -6781,6 +6960,10 @@ class RecordingUpdate(BaseModel):
     kind: Optional[str] = None
     summaryJson: Optional[str] = None
     liveState: Optional[dict] = None
+    # Campo canônico (P2): "none"|"project"|"person". Alias legado:
+    # contextMode ("workshop"|"project"|"one_on_one"). Sem IDs, limpa o outro lado.
+    context: Optional[str] = None
+    contextMode: Optional[str] = None
 
 
 class ArchiveRecordingBody(BaseModel):
@@ -6790,21 +6973,29 @@ class ArchiveRecordingBody(BaseModel):
 class AnalyzeRecordingBody(BaseModel):
     projectId: Optional[int] = None
     mode: str = ""          # "project" | "workshop" (vazio = usa o da gravação)
+    context: Optional[str] = None   # alias canônico de mode ("none"|"project"|"person")
     save: bool = False
 
 
 def _recording_base(r: Recording) -> dict:
     from pathlib import Path
 
+    from relay.recording_context import context_mode_of, normalize_kind, resolve_context
+
     audio = (r.audio_path or "").strip()
+    ctx = resolve_context(project_id=getattr(r, "project_id", None),
+                          person_id=getattr(r, "person_id", None),
+                          kind=getattr(r, "kind", None))
     return {
         "id": r.id,
         "projectId": getattr(r, "project_id", None),
         "personId": getattr(r, "person_id", None),
         "personName": (r.person.name if getattr(r, "person_id", None) and r.person else ""),
-        "contextMode": ("one_on_one" if getattr(r, "person_id", None)
-                        else "project" if getattr(r, "project_id", None) else "workshop"),
-        "kind": r.kind or "meeting",
+        "context": ctx,
+        "contextMode": context_mode_of(project_id=getattr(r, "project_id", None),
+                                       person_id=getattr(r, "person_id", None),
+                                       kind=getattr(r, "kind", None)),
+        "kind": normalize_kind(r.kind),
         "title": r.title or "",
         "topic": r.topic or "",
         "duration": r.duration or 0.0,
@@ -6888,7 +7079,8 @@ class LiveRecordingStart(BaseModel):
     title: str = ""
     projectId: Optional[int] = None      # projeto-alvo do contexto
     personId: Optional[int] = None       # 1:1: pessoa (sem projeto)
-    contextMode: str = ""                # "project" | "workshop" | "one_on_one"
+    contextMode: str = ""                # alias legado: "project" | "workshop" | "one_on_one"
+    context: Optional[str] = None        # canônico: "none" | "project" | "person"
 
 
 @app.post("/api/recordings/live/start", status_code=201)
@@ -6903,7 +7095,8 @@ def live_recording_start(body: LiveRecordingStart):
         return live_recorder.start(
             mic=body.mic, monitor=body.monitor, title=body.title,
             project_id=body.projectId, person_id=body.personId,
-            context_mode=body.contextMode,
+            context_mode=body.contextMode or (body.context or ""),
+            context=body.context,
         )
     except AlreadyRecording as e:
         raise HTTPException(409, str(e))
@@ -6944,6 +7137,12 @@ def update_recording(rec_id: int, body: RecordingUpdate, s: Session = Depends(db
     for api_field, model_field in campo.items():
         if api_field in dados:
             setattr(r, model_field, dados[api_field])
+    if "kind" in dados:
+        from relay.recording_context import normalize_kind as _norm_kind
+
+        r.kind = _norm_kind(r.kind)
+        if r.kind == "one_on_one" and not getattr(r, "person_id", None):
+            r.kind = "meeting"  # 1:1 sem pessoa não faz sentido
     if "tags" in dados:
         r.tags = _json.dumps(dados["tags"] or [], ensure_ascii=False)
     if "projectId" in dados:
@@ -6951,6 +7150,23 @@ def update_recording(rec_id: int, body: RecordingUpdate, s: Session = Depends(db
         if novo is not None and not s.query(Project).filter(Project.id == novo).first():
             raise HTTPException(404, "Project not found")
         r.project_id = novo
+        if novo:
+            r.person_id = None  # contexto de projeto exclui pessoa
+    if "personId" in dados:
+        from relay.db.models import Person as _Person
+
+        novo = dados["personId"]
+        if novo is not None and not s.query(_Person).filter(_Person.id == novo).first():
+            raise HTTPException(404, "Pessoa não encontrada")
+        r.person_id = novo
+        if novo:
+            r.project_id = None  # contexto de pessoa exclui projeto
+    if "context" in dados or "contextMode" in dados:
+        from relay.recording_context import apply_context as _apply_ctx
+
+        _apply_ctx(r, context=dados.get("context"),
+                   context_mode=dados.get("contextMode"),
+                   kind=dados.get("kind"))
     if "liveState" in dados:
         r.live_state_json = _json.dumps(dados["liveState"] or {}, ensure_ascii=False)
     s.commit()
@@ -7112,8 +7328,20 @@ def analyze_recording(
         contexto = project_context(s, projeto)
 
     # workshop = sem projeto-alvo: devolve aprendizado/sugestões, nunca tarefas
-    modo = (body.mode or "").strip().lower()
+    # P2: `context` (none|project|person) é o campo canônico; `mode` é alias legado.
+    ctx_alias = (body.context or "").strip().lower()
+    if ctx_alias in ("none", "workshop"):
+        modo = "workshop"
+    elif ctx_alias in ("project", "person", "one_on_one"):
+        modo = "project" if ctx_alias == "project" else "workshop"
+    else:
+        modo = (body.mode or "").strip().lower()
     workshop = modo == "workshop" if modo else not projeto
+    # 1:1 nunca usa contexto de projeto, mesmo que um projectId venha junto.
+    if getattr(r, "person_id", None):
+        workshop = True
+        projeto = None
+        contexto = ""
     usa_ia = bool(get_active_ai_provider())
     resultado = analyze_meeting(
         title=r.title or "",

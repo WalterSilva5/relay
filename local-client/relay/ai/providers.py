@@ -120,6 +120,23 @@ def eh_opencode(provider: dict | None) -> bool:
     return "opencode.ai" in ((provider or {}).get("base_url") or "").lower()
 
 
+def is_local_provider(provider: dict | None) -> bool:
+    """Provedor seguro para conteúdo sensível: roda na máquina (sem nuvem).
+
+    Considera local: ids `lmstudio`/`ollama`, kind `claude-cli` (a conta é
+    sua, mas o processo é local — o chamador decide), base_url em
+    localhost/127.0.0.1 ou flag explícita `private: true`.
+    """
+    p = provider or {}
+    if p.get("private") is True:
+        return True
+    pid = (p.get("id") or "").strip().lower()
+    if pid in ("lmstudio", "ollama", "local"):
+        return True
+    base = (p.get("base_url") or "").lower()
+    return "localhost" in base or "127.0.0.1" in base
+
+
 def _id_sessao() -> str:
     """ID de sessão estável para o gateway do OpenCode.
 

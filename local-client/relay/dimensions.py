@@ -222,6 +222,40 @@ TESTED_STAGE_NAMES = frozenset({
 })
 
 
+# Classificação explícita do estágio de uma coluna — ponto único de verdade
+# da inferência por nome (usado pelo backend; o frontend espelha em
+# `webui/src/metricsStages.js` e o summary exporta `columnKinds`).
+#
+# Ordem de precedência: conclusão formal (`is_done`) > testado (Verified em
+# diante) > em teste (In Test) > desenvolvimento concluído (Dev Box) > fluxo.
+STAGE_KINDS = ("done", "tested", "delivered", "development", "flow")
+
+
+def stage_kind_for_column(col) -> str:
+    """'done' | 'tested' | 'delivered' | 'development' | 'flow' para a coluna.
+
+    Aceita qualquer objeto com `name` e `is_done` (modelo ou dicionário da
+    API). `done` = conclusão formal; `tested` = Verified/Accepted (já passou
+    pelo In Test); `delivered` = In Test (em teste, ainda não testado);
+    `development` = Dev Box (dev concluído, aguardando teste); `flow` = resto.
+    """
+    if getattr(col, "is_done", False):
+        return "done"
+    nome = _normalizar(getattr(col, "name", "") or "")
+    if nome in TESTED_STAGE_NAMES:
+        return "tested"
+    if nome in DELIVERED_STAGE_NAMES:
+        return "delivered"
+    if nome == "devbox":
+        return "development"
+    return "flow"
+
+
+def column_kinds(columns) -> dict:
+    """`{coluna_id: stage_kind}` — mapa exportado para o frontend."""
+    return {c.id: stage_kind_for_column(c) for c in columns or []}
+
+
 def tested_ids(columns, done_ids) -> set:
     """Ids das colunas que contam como testadas: Verified em diante.
 

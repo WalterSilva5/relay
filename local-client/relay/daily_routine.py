@@ -35,18 +35,32 @@ def _valido_hhmm(valor: str, padrao: str) -> str:
     return valor if _HHMM.match((valor or "").strip()) else padrao
 
 
-def get_config() -> dict:
-    cfg = load_config().get("settings", {}).get("daily_routine", {}) or {}
-    return {
-        "enabled": bool(cfg.get("enabled", DEFAULTS["enabled"])),
-        "reports": _valido_hhmm(cfg.get("reports"), DEFAULTS["reports"]),
-        "pdf": _valido_hhmm(cfg.get("pdf"), DEFAULTS["pdf"]),
-    }
+def get_config(ws_id: str | None = None) -> dict:
+    """Config da rotina (P2: por workspace, com migração do global)."""
+    try:
+        from relay.config import get_daily_routine_settings
+
+        return get_daily_routine_settings(ws_id)
+    except Exception:  # noqa: BLE001
+        cfg = load_config().get("settings", {}).get("daily_routine", {}) or {}
+        return {
+            "enabled": bool(cfg.get("enabled", DEFAULTS["enabled"])),
+            "reports": _valido_hhmm(cfg.get("reports"), DEFAULTS["reports"]),
+            "pdf": _valido_hhmm(cfg.get("pdf"), DEFAULTS["pdf"]),
+        }
 
 
 def set_config(enabled: bool | None = None, reports: str | None = None,
-               pdf: str | None = None) -> dict:
-    atual = get_config()
+               pdf: str | None = None, ws_id: str | None = None) -> dict:
+    """Grava a config da rotina no workspace ativo (P2)."""
+    try:
+        from relay.config import set_daily_routine_settings
+
+        return set_daily_routine_settings(enabled=enabled, reports=reports,
+                                          pdf=pdf, ws_id=ws_id)
+    except Exception:  # noqa: BLE001
+        pass
+    atual = get_config(ws_id)
     novo = {
         "enabled": atual["enabled"] if enabled is None else bool(enabled),
         "reports": _valido_hhmm(reports, atual["reports"]) if reports is not None else atual["reports"],
@@ -149,7 +163,10 @@ def _executar(nome: str) -> dict:
                             get_followup(sessao, projeto.id, refresh=True)
                         except Exception:  # noqa: BLE001
                             pass
-                    pdf = build_metrics_pdf(sessao, projeto)
+                    # excludeDeprioritized=True é o padrão da UI: o PDF da
+                    # rotina mostra os mesmos números da tela (contrato único).
+                    pdf = build_metrics_pdf(sessao, projeto,
+                                            exclude_deprioritized=True)
                     base = f"metricas-{projeto.key}-{datetime.now().strftime('%Y-%m-%d-%H%M')}"
                     destino_arquivo = os.path.join(destino, base + ".pdf")
                     n = 2

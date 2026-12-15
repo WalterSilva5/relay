@@ -80,9 +80,20 @@ def _recording_tags(raw: str) -> list:
 
 
 def _recording_dict(r: Recording, full: bool = False) -> dict:
+    from relay.recording_context import context_mode_of, normalize_kind, resolve_context
+
+    ctx = resolve_context(project_id=getattr(r, "project_id", None),
+                          person_id=getattr(r, "person_id", None),
+                          kind=getattr(r, "kind", None))
     d = {
         "id": r.id,
-        "kind": r.kind or "meeting",
+        "kind": normalize_kind(getattr(r, "kind", None)),
+        "context": ctx,
+        "contextMode": context_mode_of(project_id=getattr(r, "project_id", None),
+                                       person_id=getattr(r, "person_id", None),
+                                       kind=getattr(r, "kind", None)),
+        "projectId": getattr(r, "project_id", None),
+        "personId": getattr(r, "person_id", None),
         "title": r.title or "",
         "topic": r.topic or "",
         "duration": r.duration or 0.0,
@@ -450,19 +461,43 @@ def obsidian_sync(body: ObsidianSyncBody, s: Session = Depends(db)):
 
 class RecordingCreate(BaseModel):
     title: str = ""
-    kind: str = "meeting"  # meeting | study
+    kind: str = "meeting"  # meeting | study (one_on_one aceito como alias de contexto)
     topic: str = ""
     transcript: str = ""
     markdown: str = ""
     language: str = ""
     duration: float = 0.0
+    projectId: Optional[int] = None
+    personId: Optional[int] = None
+    context: Optional[str] = None        # canônico: none|project|person
+    contextMode: Optional[str] = None   # alias legado: workshop|project|one_on_one
 
 
 @router.post("/api/recordings", status_code=201)
 def create_recording(body: RecordingCreate, s: Session = Depends(db)):
-    kind = (body.kind or "meeting").strip().lower()
-    if kind not in ("meeting", "study"):
-        raise HTTPException(400, "kind must be meeting or study")
+    from relay.db.models import Person as _Person
+    from relay.recording_context import KINDS, apply_context, normalize_kind, resolve_context
+
+    bruta = (body.kind or "meeting").strip().lower()
+    if bruta not in KINDS:
+        raise HTTPException(400, "kind must be meeting, study or one_on_one")
+    kind = normalize_kind(bruta)
+    ctx = resolve_context(project_id=body.projectId, person_id=body.personId,
+                          kind=kind, context=body.context,
+                          context_mode=body.contextMode)
+    project_id, person_id = body.projectId, body.personId
+    if ctx == "none":
+        project_id, person_id = None, None
+    elif ctx == "project":
+        person_id = None
+        if project_id is not None and not s.query(Project).filter(Project.id == project_id).first():
+            raise HTTPException(404, "Project not found")
+    elif ctx == "person":
+        project_id = None
+        if person_id is not None and not s.query(_Person).filter(_Person.id == person_id).first():
+            raise HTTPException(404, "Pessoa não encontrada")
+    if kind == "one_on_one" and not person_id:
+        kind = "meeting"  # alias sem pessoa: vira reunião comum
     r = Recording(
         kind=kind,
         title=(body.title or "").strip(),
@@ -473,6 +508,8 @@ def create_recording(body: RecordingCreate, s: Session = Depends(db)):
         duration=body.duration or 0.0,
         tags="[]",
     )
+    r.project_id, r.person_id = project_id, person_id
+    apply_context(r, context=body.context, context_mode=body.contextMode, kind=kind)
     s.add(r)
     s.commit()
     s.refresh(r)

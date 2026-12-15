@@ -89,7 +89,7 @@ def test_plano_e_analise_geram_documentos(client, docs, monkeypatch):
     p = _pessoa(client, docs)
     m = client.post(f"/api/people/{p['id']}/one-on-ones", json={"date": "2026-12-12"}).json()
 
-    monkeypatch.setattr(ext, "gerar_plano", lambda pessoa, encontro, docs: "# Plano — 1:1 com Jeferson\n6 blocos")
+    monkeypatch.setattr(ext, "gerar_plano", lambda pessoa, encontro, docs, **k: "# Plano — 1:1 com Jeferson\n6 blocos")
     r = client.post(f"/api/one-on-ones/{m['id']}/plan")
     assert r.status_code == 200, r.text
     assert "6 blocos" in r.json()["plan"]
@@ -97,7 +97,7 @@ def test_plano_e_analise_geram_documentos(client, docs, monkeypatch):
     assert plano.exists() and "6 blocos" in plano.read_text()
 
     client.patch(f"/api/one-on-ones/{m['id']}", json={"notes": "Conversa sobre PDI e metas."})
-    monkeypatch.setattr(ext, "gerar_analise", lambda pessoa, encontro, docs, material: "# Análise\nAcordos: metas 2027")
+    monkeypatch.setattr(ext, "gerar_analise", lambda pessoa, encontro, docs, material, **k: "# Análise\nAcordos: metas 2027")
     r = client.post(f"/api/one-on-ones/{m['id']}/analyze", json={})
     assert r.status_code == 200, r.text
     assert "Acordos" in r.json()["analysis"]

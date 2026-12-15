@@ -20,6 +20,7 @@ import {
   BUILD_ID,
   getMetricsDimensions,
   getMetricsStages,
+  getMetricsSummary,
   getProjectRoadmap,
   getDailyAdvance,
   getFollowup,
@@ -32,6 +33,7 @@ import {
   updateLink,
   deleteLink,
 } from '../api'
+import { DELIVERED_STAGES, TESTED_STAGES, normalizeStageName } from '../metricsStages'
 import { apiError } from '../api'
 import TaskDetail from '../components/TaskDetail.jsx'
 import ProjectDaily from '../components/ProjectDaily.jsx'
@@ -167,7 +169,7 @@ export default function Board() {
   const [moveReason, setMoveReason] = useState('')
   const [moveSaving, setMoveSaving] = useState(false)
   const [moveError, setMoveError] = useState('')
-  // Diretório dos docs de daily no vault (usado pelo avanço e pela daily).
+  // Diretório dos docs de daily no vault (usado pelo resumo e pelo doc do dia).
   const [dirOpen, setDirOpen] = useState(false)
   const [dirPath, setDirPath] = useState('')
   const [dirSaving, setDirSaving] = useState(false)
@@ -259,6 +261,9 @@ export default function Board() {
   const [metricsOpen, setMetricsOpen] = useState(true)
   const [dimensions, setDimensions] = useState(null)
   const [stages, setStages] = useState(null)
+  // Contrato único do backend (overall + flags aplicadas); quando disponível,
+  // os três percentuais do cabeçalho vêm dele (paridade UI vs PDF vs roadmap).
+  const [metricsSummary, setMetricsSummary] = useState(null)
   const [roadmap, setRoadmap] = useState(null)
   const [roadmapLoading, setRoadmapLoading] = useState(false)
   const [dailyAdvance, setDailyAdvance] = useState(null)
@@ -375,10 +380,11 @@ export default function Board() {
   useEffect(() => {
     if (view === 'roadmap') loadRoadmap()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, projectId])
+  }, [view, projectId, excludedStages, excludeDeprioritized])
 
   const loadMetrics = (excluded, dep = excludeDeprioritized) => {
     getMetricsDimensions(projectId, excluded, dep).then(setDimensions).catch(() => setDimensions(null))
+    getMetricsSummary(projectId, excluded, dep).then(setMetricsSummary).catch(() => setMetricsSummary(null))
     getMetricsStages(projectId, excluded, dep)
       .then((d) => {
         setStages(d)
@@ -391,7 +397,8 @@ export default function Board() {
 
   const loadRoadmap = () => {
     setRoadmapLoading(true)
-    getProjectRoadmap(projectId)
+    // Mesmos filtros das métricas: o roadmap é o summary em forma visual.
+    getProjectRoadmap(projectId, excludedStages, excludeDeprioritized)
       .then(setRoadmap)
       .catch(() => setRoadmap(null))
       .finally(() => setRoadmapLoading(false))
@@ -677,23 +684,21 @@ export default function Board() {
   // — Métricas do projeto (mesmo cálculo do desktop) —
   // SEMPRE no escopo do projeto inteiro (boardFull, sem filtro de sprint):
   // o kanban filtra por sprint, mas a métrica é do projeto — igual à API/PDF.
+  // Os três percentuais do cabeçalho vêm do summary do backend quando
+  // disponível (contrato único); o cálculo local abaixo é o fallback imediato.
   const mCols = boardFull ? [...boardFull.columns].sort((a, b) => a.order - b.order) : cols
-  // Em teste = conclusão formal + estágios de teste/aceite (mesma regra do backend).
-  // Dev Box NÃO entra aqui: é só desenvolvimento concluído.
-  const DELIVERED_STAGES = new Set(['intest', 'emteste', 'intestes', 'emtestes',
-    'verified', 'verificado', 'verificada', 'accepted', 'aceito', 'aceita'])
-  // Testado = Verified em diante (já passou pelo In Test). Subconjunto do entregue.
-  const TESTED_STAGES = new Set(['verified', 'verificado', 'verificada',
-    'accepted', 'aceito', 'aceita'])
+  // Conjuntos de estágios: fonte única em `../metricsStages` (espelho de
+  // `relay/dimensions.py::stage_kind_for_column`). Em teste = conclusão
+  // formal + estágios de teste/aceite. Dev Box NÃO entra aqui.
+  const normName = (n) => normalizeStageName(n)
   const doneColIds = new Set(mCols.flatMap((c) => {
-    const slug = String(c.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
+    const slug = normName(c.name)
     return (c.isDone || DELIVERED_STAGES.has(slug)) ? [c.id] : []
   }))
   const testedColIds = new Set(mCols.flatMap((c) => {
-    const slug = String(c.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
+    const slug = normName(c.name)
     return (c.isDone || TESTED_STAGES.has(slug)) ? [c.id] : []
   }))
-  const normName = (n) => (n || '').toLowerCase().replace(/[^a-z0-9]/g, '')
   const devBoxCol = [...mCols].sort((a, b) => a.order - b.order).find((c) => normName(c.name) === 'devbox')
   const devColIds = devBoxCol ? new Set(mCols.filter((c) => c.order >= devBoxCol.order).map((c) => c.id)) : doneColIds
   const mTasksAll = mCols.flatMap((c) => c.tasks)
@@ -709,12 +714,19 @@ export default function Board() {
       && !(excludeDeprioritized && tk.columnId === backlogColId && ehDespriorizado(tk)),
   )
   const localTasks = mTasksAll.filter((tk) => tk.isLocal).length
-  const doneTasks = tasksMetric.filter((tk) => doneColIds.has(tk.columnId)).length
-  const pct = tasksMetric.length ? Math.round((doneTasks / tasksMetric.length) * 100) : 0
-  const testedTasks = tasksMetric.filter((tk) => testedColIds.has(tk.columnId)).length
-  const testedPct = tasksMetric.length ? Math.round((testedTasks / tasksMetric.length) * 100) : 0
-  const developedTasks = tasksMetric.filter((tk) => devColIds.has(tk.columnId)).length
-  const devPct = tasksMetric.length ? Math.round((developedTasks / tasksMetric.length) * 100) : 0
+  // Contrato único: quando o summary do backend reflete os filtros atuais,
+  // os três percentuais vêm dele (paridade UI vs PDF vs roadmap).
+  const _flagsOk = metricsSummary
+    && metricsSummary.flags?.excludeDeprioritized === excludeDeprioritized
+    && JSON.stringify([...(metricsSummary.flags?.excluded || [])].sort((a, b) => a - b))
+      === JSON.stringify([...excludedStages].sort((a, b) => a - b))
+  const _ov = _flagsOk ? metricsSummary.overall : null
+  const doneTasks = _ov ? _ov.done : tasksMetric.filter((tk) => doneColIds.has(tk.columnId)).length
+  const pct = _ov ? _ov.pct : (tasksMetric.length ? Math.round((doneTasks / tasksMetric.length) * 100) : 0)
+  const testedTasks = _ov ? _ov.tested : tasksMetric.filter((tk) => testedColIds.has(tk.columnId)).length
+  const testedPct = _ov ? _ov.testedPct : (tasksMetric.length ? Math.round((testedTasks / tasksMetric.length) * 100) : 0)
+  const developedTasks = _ov ? _ov.developed : tasksMetric.filter((tk) => devColIds.has(tk.columnId)).length
+  const devPct = _ov ? _ov.developedPct : (tasksMetric.length ? Math.round((developedTasks / tasksMetric.length) * 100) : 0)
   const devColName = devBoxCol ? devBoxCol.name : null
   const wipAlerts = mCols.filter((c) => c.wipLimit && c.wipLimit > 0 && c.tasks.length > c.wipLimit)
   const today0 = new Date(); today0.setHours(0,0,0,0)
@@ -1245,6 +1257,14 @@ export default function Board() {
                                     : tf('prazo {data} · {dias}d restantes', { data: fmt(roadmap.targetDate), dias: roadmap.daysLeft })}
                                 </Badge>
                               )}
+                              {((roadmap.filters?.excluded?.length || 0) > 0 || roadmap.filters?.excludeDeprioritized) && (
+                                <span className="text-xs text-fg-muted">
+                                  {t('filtros')}: {[
+                                    roadmap.filters?.excluded?.length ? tf('{n} estágio(s) fora', { n: roadmap.filters.excluded.length }) : null,
+                                    roadmap.filters?.excludeDeprioritized ? t('despriorizados fora') : null,
+                                  ].filter(Boolean).join(' · ')}
+                                </span>
+                              )}
                             </div>
                           </div>
                           <div className="flex flex-wrap gap-2">
@@ -1273,6 +1293,16 @@ export default function Board() {
                                       <Badge variant={f.status === 'CONCLUIDA' ? 'success' : f.status === 'ATIVA' ? 'accent' : 'neutral'}>
                                         {f.status === 'CONCLUIDA' ? t('Concluída') : f.status === 'ATIVA' ? t('Ativa') : t('Planejada')}
                                       </Badge>
+                                      {f.attention === 'ready_to_close' && (
+                                        <Badge variant="warning" title={t('100% entregue mas a sprint continua aberta — conclua a sprint para refletir no board.')}>
+                                          ⚠ {t('pronta p/ concluir')}
+                                        </Badge>
+                                      )}
+                                      {f.attention === 'closed_incomplete' && (
+                                        <Badge variant="danger" title={t('Sprint fechada sem tudo entregue.')}>
+                                          ⚠ {t('fechada incompleta')}
+                                        </Badge>
+                                      )}
                                     </span>
                                     <span className="text-xs text-fg-muted">
                                       {f.startDate || f.endDate ? `${fmt(f.startDate)} – ${fmt(f.endDate)} · ` : ''}
@@ -1484,17 +1514,17 @@ export default function Board() {
               )}
             </Card>
 
-            {/* Avanço ontem → hoje (resumo por IA dos docs de daily do vault) */}
+            {/* Resumo do dia (ontem → hoje): resumo por IA dos docs de daily do vault */}
             <Card padding="sm">
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="ghost"
                   size="sm"
-                  title={avancoVisivel ? t('Ocultar avanço') : t('Mostrar avanço')}
+                  title={avancoVisivel ? t('Ocultar resumo') : t('Mostrar resumo')}
                   onClick={() => setAvancoVisivel((v) => { try { localStorage.setItem(`relay.metrics.avanco.${projectId}`, v ? '0' : '1') } catch {} return !v })}
                 >
                   <span aria-hidden="true">{avancoVisivel ? '▾' : '▸'}</span>
-                  {t('Avanço (ontem → hoje)')}
+                  {t('Resumo do dia (ontem → hoje)')}
                 </Button>
                 {dailyAdvance?.engine === 'heuristic' && <span className="text-xs text-fg-muted">{t('resumo automático')}</span>}
                 {dailyAdvanceLoading && <span className="text-xs text-fg-muted">⏳ {t('Gerando resumo…')}</span>}
@@ -1512,7 +1542,7 @@ export default function Board() {
                   <Button variant="ghost" size="sm" iconOnly title={t('Gerar novamente')} aria-label={t('Gerar novamente')} disabled={dailyAdvanceLoading} onClick={() => loadDailyAdvance(true)}>
                     ⟳
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setView('daily')}>{t('ver Daily')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setView('daily')}>{t('ver Doc do dia')}</Button>
                 </span>
               </div>
 
@@ -1564,14 +1594,14 @@ export default function Board() {
                     variant="ghost"
                     size="sm"
                     className="min-w-0 flex-1 justify-start"
-                    title={diasVisivel ? t('Ocultar resumo por dia') : t('Mostrar resumo por dia')}
+                    title={diasVisivel ? t('Ocultar doc do dia') : t('Mostrar doc do dia')}
                     onClick={() => setDiasVisivel((v) => {
                       try { localStorage.setItem(`relay.metrics.dias.${projectId}`, v ? '1' : '0') } catch { /* noop */ }
                       return !v
                     })}
                   >
                     <span aria-hidden="true">{diasVisivel ? '▾' : '▸'}</span>
-                    🗂️ {t('Resumo do dia')}
+                    🗂️ {t('Doc do dia')}
                   </Button>
                   <Button
                     variant="ghost"

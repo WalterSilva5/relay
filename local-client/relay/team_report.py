@@ -18,7 +18,7 @@ from datetime import date, datetime, time, timedelta
 
 from relay.dimensions import MODULES, delivered_ids, tested_ids, backlog_ids
 from relay.stages import primary_group
-from relay.timeutil import data_local, limites_utc
+from relay.timeutil import data_local, hoje_local, limites_utc
 
 ANONIMOS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -45,7 +45,7 @@ def _sugestao_servico(servico: dict, entregues: int) -> str:
 
 def week_bounds(ref: date | None = None) -> tuple[date, date]:
     """Segunda e domingo da semana de `ref` (padrão: hoje)."""
-    ref = ref or date.today()
+    ref = ref or hoje_local()
     segunda = ref - timedelta(days=ref.weekday())
     return segunda, segunda + timedelta(days=6)
 
@@ -93,7 +93,7 @@ def compute_weekly(session, project, ref: date | None = None) -> dict:
     )
 
     inicio, fim = week_bounds(ref)
-    hoje = date.today()
+    hoje = hoje_local()
 
     cols = (
         session.query(BoardColumn)

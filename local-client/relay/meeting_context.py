@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta
 
-from relay.timeutil import data_local
+from relay.timeutil import data_local, hoje_local
 
 LIMITE_CARDS = 12
 LIMITE_ATRASADOS = 8
@@ -51,7 +51,7 @@ def project_context(session, project_id: int, limits: dict | None = None) -> str
     if projeto is None:
         return ""
 
-    hoje = date.today()
+    hoje = hoje_local()
     cols = (
         session.query(BoardColumn)
         .filter(BoardColumn.project_id == project_id)

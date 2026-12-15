@@ -59,7 +59,21 @@ def run_agent(messages: list[dict], profile: str | None = None) -> str:
     Provedor Claude Code (CLI): o CLI não expõe function-calling, então a
     resposta é gerada em texto, sem ferramentas (board, memória, etc.). Para o
     agente completo, use um provedor OpenAI-compatível.
+
+    Telemetria (P2): o LangGraph faz N chamadas internas sem passar por
+    `llm.invoke_*`; o invólucro grava UMA linha agregada (duração total +
+    estimativa de tokens sobre histórico/resposta). Ver `usage` limitações.
     """
+    import time as _time
+
+    from relay.ai import usage as _usage
+
+    _inicio = _time.monotonic()
+    _feature = "assistente"
+    try:
+        _feature = _usage.feature_atual(1)
+    except Exception:  # noqa: BLE001
+        pass
     provider = get_active_ai_provider() or {}
     if provider.get("kind") == "claude-cli":
         from relay.ai.llm import invoke_text
@@ -68,9 +82,35 @@ def run_agent(messages: list[dict], profile: str | None = None) -> str:
         lc_messages = [("system", prompt)] + [
             (m["role"], m["content"]) for m in messages
         ]
-        return invoke_text(lc_messages, temperature=0.3, timeout=180)
-    agent = build_agent(profile=profile)
-    lc_messages = [(m["role"], m["content"]) for m in messages]
-    result = agent.invoke({"messages": lc_messages})
-    final = result["messages"][-1]
-    return getattr(final, "content", str(final))
+        try:
+            texto = invoke_text(lc_messages, temperature=0.3, timeout=180)
+            return texto
+        except Exception:
+            raise
+        # invoke_text já grava a telemetria real (com usage do CLI).
+    try:
+        agent = build_agent(profile=profile)
+        lc_messages = [(m["role"], m["content"]) for m in messages]
+        result = agent.invoke({"messages": lc_messages})
+        final = result["messages"][-1]
+        texto = getattr(final, "content", str(final))
+    except Exception as e:  # noqa: BLE001
+        try:
+            _usage.record(feature=_feature,
+                          provider=str(provider.get("id") or ""),
+                          model=str(provider.get("model") or ""),
+                          duration_ms=int((_time.monotonic() - _inicio) * 1000),
+                          ok=False, error=str(e)[:300])
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    try:
+        ein, sout = _usage.estimar_tokens_mensagens(lc_messages, texto)
+        _usage.record(feature=_feature,
+                      provider=str(provider.get("id") or ""),
+                      model=str(provider.get("model") or ""),
+                      input_tokens=ein, output_tokens=sout,
+                      duration_ms=int((_time.monotonic() - _inicio) * 1000))
+    except Exception:  # noqa: BLE001
+        pass
+    return texto

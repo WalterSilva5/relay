@@ -621,10 +621,13 @@ export default function Configuracoes() {
                       />
                     </Field>
 
-                    <Field label="API Key">
+                    <Field
+                      label="API Key"
+                      hint={current.hasKey ? t('Chave salva — deixe vazio para manter.') : undefined}
+                    >
                       <Input
                         type="password"
-                        placeholder="API Key"
+                        placeholder={current.hasKey ? t('Salva — vazio mantém') : 'API Key'}
                         value={current.api_key || ''}
                         onChange={(e) => editProvider(current.id, 'api_key', e.target.value)}
                       />
@@ -669,7 +672,8 @@ export default function Configuracoes() {
             <Button
               onClick={() =>
                 apply(
-                  { aiProviders: settings.aiProviders, activeProviderId: selectedProviderId },
+                  // hasKey é só leitura (a API nunca devolve a chave); vazio mantém.
+                  { aiProviders: settings.aiProviders.map(({ hasKey, ...p }) => p), activeProviderId: selectedProviderId },
                   t('Provedores salvos')
                 )
               }

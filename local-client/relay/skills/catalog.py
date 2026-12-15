@@ -182,6 +182,27 @@ Nem toda label e modulo: na mesma lista convivem modulo (`cashier`), submodulo
 (`cfg-e1`), sprint (`sprint-2`), plataforma (`vm`) e natureza (`fundacao`).
 
 ```bash
+curl -s "http://127.0.0.1:9777/api/projects/1/metrics/summary?excludeDeprioritized=true" | jq '{
+  overall, flags, columnKinds,
+  modulos: [.modules[] | {label, done, total, pct}],
+  sprints: [.sprints[] | {name, status, done, total, pct, attention}],
+  marcos: [.milestones[] | {kind, name, pct}],
+  proximos: .next
+}'
+```
+
+- `overall` — totais (`total`, `done`/`pct` = **em teste**, `tested`/`testedPct`,
+  `developed`/`developedPct` = dev concluido, `open`, `local`)
+- `flags` — filtros aplicados (`excluded`, `excludeDeprioritized`,
+  `developmentColumn`); `columnKinds` = `{coluna_id: done|tested|delivered|development|flow}`
+- `sprints[]` traz `pct` (entregue) + `formalPct` (só Done) + `attention`
+  (`ready_to_close` = 100% mas sprint aberta; `closed_incomplete` = fechada sem tudo entregue)
+- `?exclude=<ids>` + `?excludeDeprioritized=true` valem para `summary`,
+  `dimensions`, `stages`, `roadmap` e `export.pdf`; UI e rotina usam
+  `excludeDeprioritized=true`
+- Endpoints antigos (`dimensions`, `stages`, `roadmap`) mantidos por compat.
+
+```bash
 curl -s http://127.0.0.1:9777/api/projects/1/metrics/dimensions | jq '{
   cards, local, with_module, unlabeled,
   modulos: [.modules[] | {label, done, total, pct, submodules}],
@@ -191,8 +212,8 @@ curl -s http://127.0.0.1:9777/api/projects/1/metrics/dimensions | jq '{
 
 - `modules[]` — modulo de entrega com `submodules[]` (nomes da taxonomia: "E1 · loja")
   - `developed`/`developedPct` = **dev concluido** (card em Dev Box ou depois)
-  - `done`/`pct` = **aceito** (coluna de conclusao). Use `developed` para
-    progresso do modulo; `done` conta so o que ja passou pelo aceite
+  - `done`/`pct` = **em teste** (conclusao formal + In Test/Verified/Accepted)
+  - `tested`/`testedPct` = **testado** (Verified em diante, já passou pelo In Test)
   - so aparecem grupos com cards; sem metas nem contagens planejadas
 - `developmentColumn` — coluna usada como "dev concluido" (normalmente `Dev Box`)
 - `sprints[]` / `platforms[]` / `process[]` — dimensoes separadas (nao entram no % por modulo)
