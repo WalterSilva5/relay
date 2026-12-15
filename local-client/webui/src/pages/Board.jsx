@@ -40,7 +40,7 @@ import { t, tf } from '../i18n'
 import { typeLabel, PRIORITY_LABELS } from '../colors.js'
 import Icon from '../components/Icon.jsx'
 import {
-  Avatar, Badge, Button, Card, Checkbox, Chip, DataTable, Dialog, EmptyState, Field,
+  Avatar, Badge, Button, Card, CardHeader, Checkbox, Chip, DataTable, Dialog, EmptyState, Field,
   Input, PageHeader, Progress, SearchInput, SectionTitle, Select, Skeleton, Tabs, Textarea, Toolbar,
   useToast,
 } from '../ui'

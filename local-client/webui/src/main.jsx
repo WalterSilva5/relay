@@ -2,6 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { applyTheme, getTheme, startAutoThemeSync } from './theme'
 import { getSettings } from './api'
 import { setLang } from './i18n'
@@ -47,9 +48,11 @@ if (IS_DESKTOP && 'serviceWorker' in navigator) {
 function render() {
   createRoot(document.getElementById('root')).render(
     <React.StrictMode>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
+      <ErrorBoundary>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </ErrorBoundary>
     </React.StrictMode>,
   )
 }
