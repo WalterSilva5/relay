@@ -274,6 +274,11 @@ export const deleteLink = (id) => api.delete(`/links/${id}`).then((r) => r.data)
 export const reorderLinks = (projectId, orderedIds) => api.post(`/projects/${projectId}/links/reorder`, { orderedIds }).then((r) => r.data)
 
 // Daily do projeto (registro de trabalho por dia)
+export const getProject = (id) => api.get(`/projects/${id}`).then((r) => r.data)
+export const getProjectDailyDocs = (projectId) =>
+  api.get(`/projects/${projectId}/daily-docs`).then((r) => r.data)
+export const getProjectDailyDoc = (projectId, path) =>
+  api.get(`/projects/${projectId}/daily-docs/content`, { params: { path } }).then((r) => r.data)
 export const getProjectDaily = (projectId, params = {}) =>
   api.get(`/projects/${projectId}/daily`, { params }).then((r) => r.data)
 export const createProjectDaily = (projectId, body) =>

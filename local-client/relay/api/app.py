@@ -3829,6 +3829,40 @@ def post_bullet_list(body: BulletListBody, s: Session = Depends(db)):
     return dados
 
 
+@app.get("/api/projects/{project_id}/daily-docs")
+def list_project_daily_docs(project_id: int, s: Session = Depends(db)):
+    """Lista os docs de daily existentes no diretório do vault configurado."""
+    from pathlib import Path as _Path
+
+    from relay.daily_docs import listar_arquivos
+
+    project = s.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    raiz = (project.daily_docs_path or "").strip()
+    valido = bool(raiz) and _Path(raiz).expanduser().is_dir()
+    return {
+        "configured": bool(raiz),
+        "dir": raiz,
+        "valid": valido,
+        "items": listar_arquivos(raiz) if valido else [],
+    }
+
+
+@app.get("/api/projects/{project_id}/daily-docs/content")
+def read_project_daily_doc(project_id: int, path: str, s: Session = Depends(db)):
+    """Conteúdo de um doc de daily do diretório (somente .md dentro da raiz)."""
+    from relay.daily_docs import ler_arquivo
+
+    project = s.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    dado = ler_arquivo(project.daily_docs_path, path)
+    if not dado:
+        raise HTTPException(404, "Documento não encontrado")
+    return dado
+
+
 @app.get("/api/projects/{project_id}/daily/export")
 def export_project_daily(project_id: int, date: Optional[str] = None, s: Session = Depends(db)):
     """Monta o markdown do dia no formato do vault (`DD-MM-YYYY - Daily - tema.md`).

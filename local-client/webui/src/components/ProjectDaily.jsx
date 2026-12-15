@@ -8,11 +8,15 @@ import {
   getProjectDailySummary,
   exportProjectDaily,
   importProjectDaily,
+  getProject,
+  updateProject,
+  getProjectDailyDocs,
+  getProjectDailyDoc,
 } from '../api'
-import { t } from '../i18n'
+import { t, tf } from '../i18n'
 import Icon from './Icon.jsx'
 import {
-  Badge, Button, Card, EmptyState, Input, SearchInput, SectionTitle, Select, Textarea, Toolbar,
+  Badge, Button, Card, Dialog, EmptyState, Field, Input, SearchInput, SectionTitle, Select, Textarea, Toolbar,
 } from '../ui'
 
 const KINDS = [
@@ -30,6 +34,12 @@ const KIND_BORDER = {
   DECISION: 'border-accent',
   NOTE: 'border-border-strong',
   TEAM: 'border-info',
+}
+
+function fmtDia(iso) {
+  if (!iso) return ''
+  const [a, m, d] = String(iso).slice(0, 10).split('-')
+  return d && m && a ? `${d}/${m}/${a}` : iso
 }
 
 function todayISO() {
@@ -59,6 +69,14 @@ export default function ProjectDaily({ projectId, author }) {
 
   const [editing, setEditing] = useState(null)
 
+  // diretório dos docs de daily (vault) + arquivos existentes
+  const [projeto, setProjeto] = useState(null)
+  const [docs, setDocs] = useState(null)
+  const [dirOpen, setDirOpen] = useState(false)
+  const [dirPath, setDirPath] = useState('')
+  const [dirSaving, setDirSaving] = useState(false)
+  const [docView, setDocView] = useState(null)
+
   const kindOptions = KINDS.map(([value, label]) => ({ value, label: t(label) }))
 
   const load = () => {
@@ -77,6 +95,58 @@ export default function ProjectDaily({ projectId, author }) {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [projectId, filterFrom, filterTo, filterKind, filterAuthor, search])
+
+  const carregarDocs = () => getProjectDailyDocs(projectId).then(setDocs).catch(() => setDocs(null))
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    getProject(projectId).then(setProjeto).catch(() => setProjeto(null))
+    carregarDocs()
+  }, [projectId])
+
+  const abrirDiretorio = () => {
+    setDirPath(projeto?.dailyDocsPath || '')
+    setDirOpen(true)
+  }
+
+  const salvarDiretorio = async () => {
+    setDirSaving(true)
+    try {
+      const p = await updateProject(projectId, { dailyDocsPath: dirPath.trim() || null })
+      setProjeto(p && p.id ? p : await getProject(projectId))
+      setDirOpen(false)
+      carregarDocs()
+      Swal.fire({ icon: 'success', title: t('Diretório salvo.'), timer: 1500, showConfirmButton: false })
+    } catch (e) {
+      Swal.fire({ icon: 'error', title: t('Erro'), text: e.response?.data?.detail || String(e.message || e) })
+    } finally {
+      setDirSaving(false)
+    }
+  }
+
+  const verDoc = async (item) => {
+    try {
+      setDocView(await getProjectDailyDoc(projectId, item.path))
+    } catch (e) {
+      setError(e.response?.data?.detail || String(e.message || e))
+    }
+  }
+
+  const importarDoc = async (item) => {
+    try {
+      const r = await importProjectDaily(projectId, { path: item.absPath, replace: true })
+      Swal.fire({
+        icon: 'success',
+        title: t('Importado'),
+        text: `${r.date} · ${r.created} ${t('bloco(s)')}`,
+        timer: 1800,
+        showConfirmButton: false,
+      })
+      load()
+    } catch (e) {
+      Swal.fire({ icon: 'error', title: t('Erro'), text: e.response?.data?.detail || String(e.message || e) })
+    }
+  }
 
   const submit = async () => {
     if (!body.trim()) return
@@ -199,6 +269,42 @@ export default function ProjectDaily({ projectId, author }) {
           {error}
         </div>
       )}
+
+      <Card padding="sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <SectionTitle>{t('Arquivos do diretório')}</SectionTitle>
+          {docs?.valid && <Badge variant="neutral">{tf('{n} arquivo(s)', { n: docs.items?.length || 0 })}</Badge>}
+          <span className="min-w-0 flex-1 truncate text-xs text-fg-muted" title={projeto?.dailyDocsPath || ''}>
+            {projeto?.dailyDocsPath || t('Diretório não configurado.')}
+          </span>
+          <Button variant="secondary" size="sm" onClick={abrirDiretorio}>
+            {t('Configurar diretório')}
+          </Button>
+        </div>
+        {!docs ? (
+          <p className="mt-2 text-sm text-fg-muted">{t('Carregando arquivos…')}</p>
+        ) : docs.configured && !docs.valid ? (
+          <p className="mt-2 text-sm text-warning">{t('O diretório não existe no disco.')}</p>
+        ) : docs.configured && (docs.items?.length || 0) > 0 ? (
+          <div className="mt-2 max-h-64 space-y-1 overflow-y-auto">
+            {docs.items.map((item) => (
+              <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface-2 px-2 py-1 text-sm">
+                <span className="w-24 shrink-0 text-xs tabular-nums text-fg-muted">{fmtDia(item.date)}</span>
+                <span className="min-w-0 flex-1 truncate text-fg" title={item.name}>{item.title || item.name}</span>
+                {item.type === 'generated' && <Badge variant="neutral">{t('gerado')}</Badge>}
+                <Button variant="ghost" size="sm" onClick={() => verDoc(item)}>{t('Ver')}</Button>
+                <Button variant="secondary" size="sm" onClick={() => importarDoc(item)}>{t('Importar')}</Button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-fg-muted">
+            {docs.configured
+              ? t('Nenhum arquivo de daily encontrado neste diretório.')
+              : t('Aponte o diretório raiz dos docs de daily (vault) para ver os arquivos existentes.')}
+          </p>
+        )}
+      </Card>
 
       {summary && (
         <Card padding="sm">
@@ -442,6 +548,33 @@ export default function ProjectDaily({ projectId, author }) {
           </div>
         </Card>
       ))}
+
+      <Dialog open={dirOpen} onOpenChange={setDirOpen} title={t('Diretório dos docs de daily (vault)')}>
+        <div className="space-y-3">
+          <Field
+            label={t('Caminho absoluto da raiz dos docs de daily')}
+            hint={t('Usado pelo resumo ontem→hoje e pela lista de daily. Ex.: /home/usuario/vault/projeto/daily')}
+          >
+            <Input
+              value={dirPath}
+              onChange={(e) => setDirPath(e.target.value)}
+              placeholder="/home/usuario/.../daily"
+              autoFocus
+            />
+          </Field>
+          <p className="text-xs text-fg-muted">
+            {t('Deixe vazio para remover a configuração. A pasta precisa existir no disco.')}
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDirOpen(false)} disabled={dirSaving}>{t('Cancelar')}</Button>
+            <Button onClick={salvarDiretorio} loading={dirSaving} disabled={dirSaving}>{t('Salvar')}</Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={!!docView} onOpenChange={(v) => { if (!v) setDocView(null) }} title={docView?.name || t('Documento')} size="lg">
+        <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap text-sm text-fg">{docView?.content || ''}</pre>
+      </Dialog>
     </div>
   )
 }
