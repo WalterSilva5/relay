@@ -38,6 +38,7 @@ _FEATURES = {
     "relay.transcricoes.assistants": "reuniao",
     "relay.study.assistant": "estudos",
     "relay.codereview": "code_review",
+    "relay.day_review": "fechamento_dia",
 }
 
 

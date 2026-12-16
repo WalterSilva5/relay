@@ -402,7 +402,14 @@ export const runDailyRoutine = (action) =>
   api.post('/daily-routine/run', { action }).then((r) => r.data)
 // Encerramento do dia (lembretes após as 18h)
 export const getDayClosing = () => api.get('/day-closing').then((r) => r.data)
-export const closeDay = (note = '') => api.post('/day-closing', { note }).then((r) => r.data)
+export const closeDay = (body = '') => {
+  const payload = typeof body === 'string' ? { note: body } : body || {}
+  return api.post('/day-closing', payload).then((r) => r.data)
+}
+export const askDayClosingQuestions = (dailyDoc) =>
+  api.post('/day-closing/questions', { daily_doc: dailyDoc }).then((r) => r.data)
+export const summarizeDayClosing = (dailyDoc, answers) =>
+  api.post('/day-closing/review', { daily_doc: dailyDoc, answers }).then((r) => r.data)
 export const startLiveRecording = (body = {}) =>
   api.post('/recordings/live/start', body).then((r) => r.data)
 export const stopLiveRecording = () => api.post('/recordings/live/stop', {}).then((r) => r.data)

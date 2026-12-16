@@ -3552,12 +3552,65 @@ def get_day_closing():
     return status()
 
 
+@app.post("/api/day-closing/questions")
+def day_closing_questions(body: dict | None = None):
+    """Gera as perguntas de reflexão a partir do doc de daily colado."""
+    from relay.day_review import gerar_perguntas
+
+    texto = str((body or {}).get("daily_doc") or (body or {}).get("dailyDoc") or "")
+    if not texto.strip():
+        raise HTTPException(400, "Cole o doc de daily para gerar as perguntas.")
+    return gerar_perguntas(texto)
+
+
+@app.post("/api/day-closing/review")
+def day_closing_review(body: dict | None = None):
+    """Gera a síntese de encerramento a partir do doc + respostas (sem encerrar)."""
+    from relay.day_closing import save_review
+    from relay.day_review import gerar_sintese
+
+    corpo = body or {}
+    texto = str(corpo.get("daily_doc") or corpo.get("dailyDoc") or "")
+    if not texto.strip():
+        raise HTTPException(400, "Cole o doc de daily para gerar a síntese.")
+    respostas = corpo.get("answers") or []
+    if not isinstance(respostas, list):
+        raise HTTPException(400, "answers deve ser uma lista.")
+    resultado = gerar_sintese(texto, respostas)
+    save_review(daily_doc=texto, answers=respostas, closing=resultado["closing"])
+    return resultado
+
+
 @app.post("/api/day-closing")
 def post_day_closing(body: dict | None = None):
     """Encerra o dia no workspace ativo (para os lembretes até amanhã)."""
-    from relay.day_closing import close
+    from relay.day_closing import close, save_review
 
-    return close(note=str((body or {}).get("note") or ""))
+    corpo = body or {}
+    review = None
+    if any(k in corpo for k in ("daily_doc", "dailyDoc", "questions", "answers", "closing", "engine")):
+        review = {
+            "dailyDoc": str(corpo.get("daily_doc") or corpo.get("dailyDoc") or "")[:40000],
+            "questions": corpo.get("questions"),
+            "answers": corpo.get("answers"),
+            "closing": str(corpo.get("closing") or "")[:20000],
+            "engine": str(corpo.get("engine") or ""),
+        }
+        # Persiste a reflexão mesmo se o fechamento for concluído junto.
+        save_review(
+            daily_doc=review["dailyDoc"],
+            questions=review["questions"],
+            answers=review["answers"],
+            closing=review["closing"],
+        )
+        if review.get("engine"):
+            from relay.day_closing import _save as _save_state
+            from relay.day_closing import _state as _load_state
+
+            dados = _load_state()
+            dados.setdefault("review", {})["engine"] = review["engine"]
+            _save_state(dados)
+    return close(note=str(corpo.get("note") or ""), review=review)
 
 
 @app.post("/api/daily-routine/run")

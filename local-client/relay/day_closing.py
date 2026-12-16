@@ -63,6 +63,7 @@ def _save(dados: dict, ws_id: str | None = None) -> None:
 
 def status(ws_id: str | None = None) -> dict:
     dados = _state(ws_id)
+    review = dados.get("review") or {}
     return {
         "workspace": ws_id or get_active_workspace_id(),
         "date": _hoje(),
@@ -71,15 +72,53 @@ def status(ws_id: str | None = None) -> dict:
         "lastNotify": dados.get("lastNotify"),
         "startHour": HORA_INICIO,
         "intervalMin": INTERVALO_MIN,
+        "hasReview": bool((review.get("closing") or "").strip()),
+        "reviewEngine": review.get("engine") or "",
     }
 
 
-def close(ws_id: str | None = None, note: str = "") -> dict:
+def save_review(ws_id: str | None = None, daily_doc: str = "",
+               questions: list | None = None, answers: list | None = None,
+               closing: str = "") -> dict:
+    """Persiste a reflexão do fechamento (doc + perguntas + respostas + síntese)."""
+    from datetime import datetime as _dt
+
+    def _limpar_itens(itens, chaves):
+        saida = []
+        for item in (itens or []):
+            if not isinstance(item, dict):
+                continue
+            saida.append({k: str(item.get(k) or "")[:2000] for k in chaves})
+        return saida[:12]
+
+    dados = _state(ws_id)
+    review = dados.get("review") or {}
+    if daily_doc is not None:
+        review["dailyDoc"] = str(daily_doc or "")[:40000]
+    if questions is not None:
+        review["questions"] = _limpar_itens(questions, ("id", "topic", "question", "hint"))
+    if answers is not None:
+        review["answers"] = _limpar_itens(answers, ("id", "question", "answer"))
+    if closing is not None:
+        review["closing"] = str(closing or "")[:20000]
+    review["updatedAt"] = _dt.now().isoformat(timespec="seconds")
+    dados["review"] = review
+    _save(dados, ws_id)
+    return status(ws_id)
+
+
+def close(ws_id: str | None = None, note: str = "", review: dict | None = None) -> dict:
     """Marca o dia como encerrado (para os lembretes até amanhã)."""
     dados = _state(ws_id)
     dados["closedAt"] = datetime.now().isoformat()
     if note:
         dados["note"] = note[:2000]
+    if review is not None:
+        atual = dados.get("review") or {}
+        for chave in ("dailyDoc", "questions", "answers", "closing", "engine"):
+            if review.get(chave) is not None:
+                atual[chave] = review[chave]
+        dados["review"] = atual
     _save(dados, ws_id)
     return status(ws_id)
 
