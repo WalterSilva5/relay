@@ -12,10 +12,8 @@ const PAGES = [
   ['/projetos', 'Projetos', 'folder'],
   ['/goals', 'Goals', 'target'],
   ['/time', 'Time', 'users'],
-  ['/metricas', 'Métricas', 'activity'],
   ['/calendario', 'Calendário', 'calendar'],
   ['/reviews', 'Reviews', 'clipboard'],
-  ['/reviews-pr', 'Reviews de PR', 'search'],
   ['/assistente', 'Assistente', 'sparkles'],
   ['/base', 'Base de conhecimento', 'brain'],
   ['/memoria', 'Memória', 'brain'],
@@ -29,7 +27,6 @@ const PAGES = [
   ['/techlinks', 'TechLinks', 'globe'],
   ['/api-tester', 'API Tester', 'activity'],
   ['/labels', 'Labels', 'target'],
-  ['/design', 'Design', 'layers'],
   ['/configuracoes', 'Configurações', 'settings'],
 ]
 

@@ -38,7 +38,7 @@ function DistributionCard({ title, data }) {
   )
 }
 
-export default function Metricas() {
+export default function Metricas({ embedded = false } = {}) {
   const [metrics, setMetrics] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -71,10 +71,12 @@ export default function Metricas() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Métricas')}
-        description={t('Indicadores de fluxo e produtividade do workspace ativo (via API).')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Métricas')}
+          description={t('Indicadores de fluxo e produtividade do workspace ativo (via API).')}
+        />
+      )}
 
       {error && (
         <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">

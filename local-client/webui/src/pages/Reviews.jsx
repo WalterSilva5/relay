@@ -93,7 +93,7 @@ function validar(form) {
 const ERRO_CLASSE = 'rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger'
 const AVISO_CLASSE = 'rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning'
 
-export default function Reviews() {
+export default function Reviews({ embedded = false } = {}) {
   const [projeto, setProjeto] = useState(null)
   const [membros, setMembros] = useState([])
   const [reviews, setReviews] = useState([])
@@ -291,10 +291,12 @@ export default function Reviews() {
   if (!projeto) {
     return (
       <div className="space-y-6">
-        <PageHeader
-          title={t('Reviews semanais')}
-          description={t('avaliação por pessoa, no formato do vault.')}
-        />
+        {!embedded && (
+          <PageHeader
+            title={t('Reviews semanais')}
+            description={t('avaliação por pessoa, no formato do vault.')}
+          />
+        )}
         {erro ? (
           <div role="alert" className={ERRO_CLASSE}>{erro}</div>
         ) : (
@@ -310,10 +312,12 @@ export default function Reviews() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Reviews semanais')}
-        description={`${projeto.key} · ${projeto.name} — ${t('avaliação por pessoa, no formato do vault.')}`}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Reviews semanais')}
+          description={`${projeto.key} · ${projeto.name} — ${t('avaliação por pessoa, no formato do vault.')}`}
+        />
+      )}
 
       {erro && <div role="alert" className={ERRO_CLASSE}>{erro}</div>}
 

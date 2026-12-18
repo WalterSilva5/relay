@@ -5,7 +5,7 @@ import {
 import { t, tf } from '../i18n'
 import Icon from '../components/Icon.jsx'
 import {
-  Badge, Button, Card, CardHeader, Checkbox, EmptyState, Input, PageHeader, useToast,
+  Badge, Button, Card, CardHeader, Checkbox, EmptyState, Input, PageHeader, Skeleton, Spinner, useToast,
 } from '../ui'
 
 function fmtDia(iso) {
@@ -18,15 +18,20 @@ function hojeHora() {
   return new Date().toTimeString().slice(0, 5)
 }
 
-export default function ParaHoje() {
+export default function ParaHoje({ embedded = false }) {
   const [dados, setDados] = useState(null)
+  const [carregando, setCarregando] = useState(true)
   const [texto, setTexto] = useState('')
   const [hora, setHora] = useState('')
   const [erro, setErro] = useState('')
   const toast = useToast()
   const agora = useMemo(hojeHora, [dados])
 
-  const load = () => getTodayItems().then(setDados).catch((e) => setErro(apiError(e)))
+  const load = () =>
+    getTodayItems()
+      .then(setDados)
+      .catch((e) => setErro(apiError(e)))
+      .finally(() => setCarregando(false))
 
   useEffect(() => {
     load()
@@ -133,16 +138,43 @@ export default function ParaHoje() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Para Hoje')}
-        description={dados ? tf('Plano do dia {data} — itens com horário lembram na hora marcada.', { data: fmtDia(dados.date) }) : t('Plano do dia com horários e lembretes.')}
-        actions={dados ? (
-          <div className="flex flex-wrap gap-2">
-            <Badge variant="accent">{tf('{n} abertos', { n: dados.counts?.open ?? abertos.length })}</Badge>
-            <Badge variant="success">{tf('{n} feitos', { n: dados.counts?.done ?? feitos.length })}</Badge>
+      {!embedded && (
+        <PageHeader
+          title={t('Para Hoje')}
+          description={dados ? tf('Plano do dia {data} — itens com horário lembram na hora marcada.', { data: fmtDia(dados.date) }) : t('Plano do dia com horários e lembretes.')}
+          actions={dados ? (
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="accent">{tf('{n} abertos', { n: dados.counts?.open ?? abertos.length })}</Badge>
+              <Badge variant="success">{tf('{n} feitos', { n: dados.counts?.done ?? feitos.length })}</Badge>
+            </div>
+          ) : null}
+        />
+      )}
+      {carregando && !dados && (
+        <div
+          className="flex flex-col items-center gap-3 rounded-xl border border-border bg-surface px-4 py-8 text-center"
+          role="status"
+          aria-live="polite"
+        >
+          <Spinner size="lg" label={t('Preparando o Para Hoje…')} />
+          <p className="text-sm font-medium text-fg">{t('Preparando o Para Hoje…')}</p>
+          <p className="text-xs text-fg-muted">{t('Carregando os itens de hoje e as pendências anteriores.')}</p>
+          <div className="mt-1 w-full max-w-sm space-y-2">
+            <Skeleton h="h-8" />
+            <Skeleton h="h-8" />
+            <Skeleton h="h-8" />
           </div>
-        ) : null}
-      />
+        </div>
+      )}
+      {embedded && dados && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-fg-muted">
+            {tf('Plano do dia {data} — itens com horário lembram na hora marcada.', { data: fmtDia(dados.date) })}
+          </span>
+          <Badge variant="accent">{tf('{n} abertos', { n: dados.counts?.open ?? abertos.length })}</Badge>
+          <Badge variant="success">{tf('{n} feitos', { n: dados.counts?.done ?? feitos.length })}</Badge>
+        </div>
+      )}
 
       {erro && <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">{erro}</div>}
 
@@ -194,7 +226,10 @@ export default function ParaHoje() {
       <Card>
         <CardHeader title={t('Itens de hoje')} description={t('Ordenados por horário; sem horário ficam no fim.')} />
         {!dados ? (
-          <p className="mt-2 text-sm text-fg-muted">{t('Carregando…')}</p>
+          <div className="mt-3 space-y-2" role="status" aria-live="polite">
+            <Skeleton h="h-8" />
+            <Skeleton h="h-8" />
+          </div>
         ) : abertos.length === 0 && feitos.length === 0 ? (
           <EmptyState
             icon={<Icon name="calendar" size={20} />}

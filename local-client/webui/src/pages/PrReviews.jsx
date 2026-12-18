@@ -104,7 +104,7 @@ function validar(f) {
 const ERRO_CLASSE = 'rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger'
 const AVISO_CLASSE = 'rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning'
 
-export default function PrReviews() {
+export default function PrReviews({ embedded = false } = {}) {
   const [projeto, setProjeto] = useState(null)
   const [destino, setDestino] = useState('')
   const [reviews, setReviews] = useState([])
@@ -344,10 +344,12 @@ export default function PrReviews() {
   if (!projeto) {
     return (
       <div className="space-y-6">
-        <PageHeader
-          title={t('Reviews de PR')}
-          description={t('avaliação de pull requests no formato do template, vinculada ao board.')}
-        />
+        {!embedded && (
+          <PageHeader
+            title={t('Reviews de PR')}
+            description={t('avaliação de pull requests no formato do template, vinculada ao board.')}
+          />
+        )}
         {erro ? (
           <div role="alert" className={ERRO_CLASSE}>{erro}</div>
         ) : (
@@ -365,10 +367,12 @@ export default function PrReviews() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Reviews de PR')}
-        description={`${projeto.key} · ${projeto.name} — ${t('avaliação de pull requests no formato do template, vinculada ao board.')}`}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Reviews de PR')}
+          description={`${projeto.key} · ${projeto.name} — ${t('avaliação de pull requests no formato do template, vinculada ao board.')}`}
+        />
+      )}
 
       {erro && <div role="alert" className={ERRO_CLASSE}>{erro}</div>}
 

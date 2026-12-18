@@ -4,14 +4,10 @@ import { t } from '../i18n'
 import Icon from '../components/Icon.jsx'
 
 const ITEMS = [
-  ['/estudos', 'book', 'Estudos', 'Planos, tópicos e assistente de estudo'],
-  ['/metricas', 'dashboard', 'Métricas', 'Velocity, lead time e cycle time'],
-  ['/labels', 'layers', 'Labels', 'Organize tarefas com labels coloridas'],
-  ['/biblioteca', 'clipboard', 'Biblioteca', 'Snippets, runbooks, triagem, code review, git, tempo'],
   ['/api-tester', 'activity', 'Testador de API', 'Monte, execute e salve requisições HTTP'],
-  ['/base', 'brain', 'Base de conhecimento', 'Notas com backlinks e Q&A por IA'],
   ['/techlinks', 'external', 'TechLinks', 'Atalhos de sites de tecnologia'],
-  ['/traducao', 'globe', 'Tradutor', 'Traduza texto entre idiomas (estilo Google Tradutor)'],
+  ['/labels', 'target', 'Labels', 'Organize tarefas com labels coloridas'],
+  ['/traducao', 'globe', 'Tradução', 'Traduza texto entre idiomas (estilo Google Tradutor)'],
 ]
 
 // Hub de atalhos: o cartão inteiro é um link do router (teclado, foco e nova aba).
@@ -20,7 +16,7 @@ export default function Ferramentas() {
     <div className="space-y-6">
       <PageHeader
         title={t('Ferramentas')}
-        description={t('Funcionalidades extras — clique para abrir.')}
+        description={t('Utilitários do workspace — clique para abrir.')}
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Route, Routes, Navigate, useNavigate } from 'react-router-dom'
-import Dashboard from './pages/Dashboard.jsx'
+import DashboardHub from './pages/DashboardHub.jsx'
+import ReviewsHub from './pages/ReviewsHub.jsx'
 import Estudos from './pages/Estudos.jsx'
-import Reviews from './pages/Reviews.jsx'
-import PrReviews from './pages/PrReviews.jsx'
 import TechLinks from './pages/TechLinks.jsx'
 import Projects from './pages/Projects.jsx'
 import Board from './pages/Board.jsx'
 import Assistente from './pages/Assistente.jsx'
 import Goals from './pages/Goals.jsx'
-import Metricas from './pages/Metricas.jsx'
 import Reunioes from './pages/Reunioes.jsx'
 import Time from './pages/Time.jsx'
 import Todos from './pages/Todos.jsx'
@@ -25,8 +23,6 @@ import Skills from './pages/Skills.jsx'
 import Guia from './pages/Guia.jsx'
 import Configuracoes from './pages/Configuracoes.jsx'
 import UmAUm from './pages/UmAUm.jsx'
-import ParaHoje from './pages/ParaHoje.jsx'
-import Design from './pages/Design.jsx'
 import Calendario from './pages/Calendario.jsx'
 import { getActiveProjectId } from './components/ProjectSelector.jsx'
 import PendingTodosReminder from './components/PendingTodosReminder.jsx'
@@ -63,7 +59,7 @@ export default function App() {
       <AppShell>
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/dashboard" element={<DashboardHub />} />
           <Route path="/meu-dia" element={<Navigate to="/todos" replace />} />
           <Route path="/estudos" element={<Estudos />} />
           <Route path="/projetos" element={<Projects />} />
@@ -72,13 +68,13 @@ export default function App() {
           <Route path="/board/:projectId" element={<Board />} />
           <Route path="/assistente" element={<Assistente />} />
           <Route path="/goals" element={<Goals />} />
-          <Route path="/metricas" element={<Metricas />} />
+          <Route path="/metricas" element={<Navigate to="/dashboard?tab=metricas" replace />} />
           <Route path="/time" element={<Time />} />
           <Route path="/um-a-um" element={<UmAUm />} />
-          <Route path="/para-hoje" element={<ParaHoje />} />
+          <Route path="/para-hoje" element={<Navigate to="/todos?tab=hoje" replace />} />
           <Route path="/reunioes" element={<Reunioes />} />
-          <Route path="/reviews" element={<Reviews />} />
-          <Route path="/reviews-pr" element={<PrReviews />} />
+          <Route path="/reviews" element={<ReviewsHub />} />
+          <Route path="/reviews-pr" element={<Navigate to="/reviews?tab=pr" replace />} />
           <Route path="/techlinks" element={<TechLinks />} />
           <Route path="/todos" element={<Todos />} />
           <Route path="/labels" element={<Labels />} />
@@ -92,7 +88,6 @@ export default function App() {
           <Route path="/guia" element={<Guia />} />
           <Route path="/traducao" element={<Traducao />} />
           <Route path="/configuracoes" element={<Configuracoes />} />
-          <Route path="/design" element={<Design />} />
           <Route path="/calendario" element={<Calendario />} />
           <Route path="*" element={<div className="text-base text-fg-muted">{t('Página não encontrada')}</div>} />
         </Routes>

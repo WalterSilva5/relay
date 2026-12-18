@@ -190,7 +190,7 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 
 - `relay/today.py` + `relay/api/ext_today.py`: briefing na primeira abertura do board do projeto no dia (sugestões do board/TODOs + perguntas). Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+HH:MM (`tags=para-hoje`, `notes=origem=<fonte>[;semhora=1]`); a visão `Para Hoje` é a dos TODOs que vencem hoje + atrasados; `GET /api/today/due`. Tabela antiga `today_items` é migrada para `todos` no `init_db` e esvaziada.
 - `relay/today_reminders.py`: thread que envia `notify-send` uma vez por TODO no horário (`todos.reminded_at`); o aviso no app é o `PendingTodosReminder` existente (Feito / Adiar 10min / Ver).
-- UI: diálogo `TodayBriefingDialog` no Board (primeira abertura do dia por projeto), página `/para-hoje` (adicionar, horário, concluir, trazer pendências).
+- UI: diálogo `TodayBriefingDialog` no Board (primeira abertura do dia por projeto). A visão `Para Hoje` (adicionar, horário, concluir, trazer pendências) é a aba **Para Hoje** dentro de `/todos`; `/para-hoje` redireciona para `/todos?tab=hoje`.
 
 ### Uso de IA e rotina agendada
 

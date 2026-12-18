@@ -38,6 +38,7 @@ import { apiError } from '../api'
 import TaskDetail from '../components/TaskDetail.jsx'
 import ProjectDaily from '../components/ProjectDaily.jsx'
 import TodayBriefingDialog from '../components/TodayBriefingDialog.jsx'
+import RoadmapMindmap from '../components/RoadmapMindmap.jsx'
 import SprintPlanning from './SprintPlanning.jsx'
 import { t, tf } from '../i18n'
 import { typeLabel, PRIORITY_LABELS } from '../colors.js'
@@ -1279,111 +1280,7 @@ export default function Board() {
                         </div>
                       </Card>
 
-                      <div className="grid gap-4 lg:grid-cols-2">
-                        <Card>
-                          <CardHeader title={t('Fases')} description={t('Sprints do projeto, com progresso dos cards.')} />
-                          {roadmap.sprints.length === 0 ? (
-                            <p className="mt-2 text-sm text-fg-muted">{t('Nenhuma sprint cadastrada — o roadmap mostra só trilhas e marcos.')}</p>
-                          ) : (
-                            <div className="mt-3 space-y-3">
-                              {roadmap.sprints.map((f) => (
-                                <div key={f.id}>
-                                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                                    <span className="flex items-center gap-2 font-semibold text-fg">
-                                      {f.name}
-                                      <Badge variant={f.status === 'CONCLUIDA' ? 'success' : f.status === 'ATIVA' ? 'accent' : 'neutral'}>
-                                        {f.status === 'CONCLUIDA' ? t('Concluída') : f.status === 'ATIVA' ? t('Ativa') : t('Planejada')}
-                                      </Badge>
-                                      {f.attention === 'ready_to_close' && (
-                                        <Badge variant="warning" title={t('100% entregue mas a sprint continua aberta — conclua a sprint para refletir no board.')}>
-                                          ⚠ {t('pronta p/ concluir')}
-                                        </Badge>
-                                      )}
-                                      {f.attention === 'closed_incomplete' && (
-                                        <Badge variant="danger" title={t('Sprint fechada sem tudo entregue.')}>
-                                          ⚠ {t('fechada incompleta')}
-                                        </Badge>
-                                      )}
-                                    </span>
-                                    <span className="text-xs text-fg-muted">
-                                      {f.startDate || f.endDate ? `${fmt(f.startDate)} – ${fmt(f.endDate)} · ` : ''}
-                                      {tf('{done}/{total} entregues', { done: f.done, total: f.total })}
-                                    </span>
-                                  </div>
-                                  <Progress value={f.pct} className="mt-1" label={f.name} />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </Card>
-
-                        <Card>
-                          <CardHeader title={t('Marcos')} description={t('Metas e prazo do projeto, em ordem de data.')} />
-                          {roadmap.milestones.length === 0 ? (
-                            <p className="mt-2 text-sm text-fg-muted">{t('Sem metas com data. Cadastre metas na aba Goals ou defina o prazo do projeto.')}</p>
-                          ) : (
-                            <div className="mt-3 space-y-2">
-                              {roadmap.milestones.map((m, i) => (
-                                <div key={`${m.kind}-${i}`} className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface-2 px-2 py-1.5">
-                                  <Badge variant={m.kind === 'target' ? 'danger' : 'accent'}>{m.kind === 'target' ? t('Prazo') : t('Meta')}</Badge>
-                                  <span className="min-w-0 flex-1 truncate text-sm text-fg">{m.name}</span>
-                                  <span className="text-xs tabular-nums text-fg-muted">{fmt(m.date)}</span>
-                                  <span className="text-xs font-semibold tabular-nums text-fg">{m.pct}%</span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </Card>
-                      </div>
-
-                      <Card>
-                        <CardHeader title={t('Trilhas por módulo')} description={t('Cada módulo do board, do jeito que a liderança acompanha.')} />
-                        <div className="mt-3 space-y-3">
-                          {roadmap.modules.map((m) => {
-                            const st = statusInfo[m.status] || statusInfo.planned
-                            return (
-                              <div key={m.key} className="rounded-md border border-border px-3 py-2">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <span className="flex items-center gap-2 text-sm font-semibold text-fg">
-                                    {m.label}
-                                    <Badge variant={st.variant}>{st.label}</Badge>
-                                  </span>
-                                  <span className="text-xs tabular-nums text-fg-muted">
-                                    {tf('{done} de {total} entregues · {pct}%', { done: m.done, total: m.total, pct: m.pct })}
-                                  </span>
-                                </div>
-                                <Progress value={m.pct} className="mt-1.5" label={m.label} />
-                                {m.deliveries.length > 0 && (
-                                  <div className="mt-1.5 flex flex-wrap gap-1">
-                                    {m.deliveries.map((d) => (
-                                      <span key={d.label} className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-xs text-fg-muted">
-                                        {d.label} · {d.pct}%
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            )
-                          })}
-                        </div>
-                      </Card>
-
-                      <Card>
-                        <CardHeader title={t('Próximos')} description={t('Módulos com mais trabalho pendente.')} />
-                        {roadmap.next.length === 0 ? (
-                          <p className="mt-2 text-sm text-fg-muted">{t('Nada pendente nos módulos.')}</p>
-                        ) : (
-                          <div className="mt-3 space-y-1.5">
-                            {roadmap.next.map((n) => (
-                              <div key={n.label} className="flex items-center justify-between gap-2 text-sm">
-                                <span className="min-w-0 flex-1 truncate text-fg">{n.label}</span>
-                                <span className="text-xs tabular-nums text-fg-muted">{tf('{n} pendentes', { n: n.pending })}</span>
-                                <span className="text-xs font-semibold tabular-nums text-fg">{n.pct}%</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </Card>
+                      <RoadmapMindmap roadmap={roadmap} />
                     </>
                   )
                 })()}

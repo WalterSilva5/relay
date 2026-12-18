@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   addTodo, deleteTodo, genDailyReport, getDaily, getDailyActivity, getTodos,
   saveDaily, updateTodo,
@@ -6,6 +7,7 @@ import {
 import { t, tf } from '../i18n'
 import { isoLocal } from '../dateutil.js'
 import Icon from '../components/Icon'
+import ParaHoje from './ParaHoje.jsx'
 import {
   Button, Card, CardHeader, Checkbox, DataTable, EmptyState, Input, PageHeader,
   Select, Tabs, Textarea, Toolbar, useToast,
@@ -159,8 +161,12 @@ function NotaDoDia() {
   )
 }
 
+const TABS = ['todos', 'hoje', 'nota']
+
 export default function Todos() {
-  const [tab, setTab] = useState('todos')
+  const [searchParams] = useSearchParams()
+  const tabInicial = searchParams.get('tab')
+  const [tab, setTab] = useState(TABS.includes(tabInicial) ? tabInicial : 'todos')
   const [todos, setTodos] = useState([])
   const [text, setText] = useState('')
   const [priority, setPriority] = useState('MEDIUM')
@@ -355,11 +361,12 @@ export default function Todos() {
       <Tabs
         tabs={[
           { value: 'todos', label: t('TODOs') },
+          { value: 'hoje', label: t('Para Hoje') },
           { value: 'nota', label: t('Nota do dia') },
         ]}
         value={tab}
         onValueChange={setTab}
-        ariaLabel={t('TODOs e Nota do dia')}
+        ariaLabel={t('TODOs, Para Hoje e Nota do dia')}
       />
 
       {tab === 'todos' && (
@@ -429,6 +436,8 @@ export default function Todos() {
       </Toolbar>
         </>
       )}
+
+      {tab === 'hoje' && <ParaHoje embedded />}
 
       {tab === 'nota' && <NotaDoDia />}
     </div>

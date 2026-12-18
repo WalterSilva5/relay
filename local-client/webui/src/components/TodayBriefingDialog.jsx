@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   apiError, getTodayBriefing, markTodayBriefingSeen, saveTodayPlan,
 } from '../api'
 import { t, tf } from '../i18n'
-import { Badge, Button, Checkbox, Dialog, Textarea, useToast } from '../ui'
+import { Badge, Button, Checkbox, Dialog, Spinner, Textarea, useToast } from '../ui'
 
 // Abertura do dia no board: na primeira vez que o board do projeto é aberto
 // no dia, mostra o resumo do que está pendente e pergunta o que mais entra no
-// plano. O resultado vai para a aba "Para Hoje".
+// plano. O resultado vai para a aba "Para Hoje" dentro de TODOs.
 
 function parseLinha(linha) {
   const limpa = String(linha || '').trim().replace(/^[-•*\s]+/, '').trim()
@@ -30,7 +30,9 @@ function parseLinha(linha) {
 
 export default function TodayBriefingDialog({ projectId }) {
   const [aberto, setAberto] = useState(false)
+  const [preparando, setPreparando] = useState(false)
   const [briefing, setBriefing] = useState(null)
+  const ignorarRef = useRef(false)
   const [marcados, setMarcados] = useState(() => new Set())
   const [outros, setOutros] = useState('')
   const [horarios, setHorarios] = useState('')
@@ -43,10 +45,13 @@ export default function TodayBriefingDialog({ projectId }) {
     let vivo = true
     setAberto(false)
     setBriefing(null)
+    setPreparando(false)
+    ignorarRef.current = false
     if (!projectId) return undefined
+    setPreparando(true)
     getTodayBriefing(projectId)
       .then((b) => {
-        if (!vivo || !b?.shouldAsk) return
+        if (!vivo || !b?.shouldAsk || ignorarRef.current) return
         setBriefing(b)
         setMarcados(new Set((b.suggestions || []).filter((s) => s.checked).map((s) => s.key)))
         setOutros('')
@@ -55,6 +60,7 @@ export default function TodayBriefingDialog({ projectId }) {
         setAberto(true)
       })
       .catch(() => {})
+      .finally(() => { if (vivo) setPreparando(false) })
     return () => { vivo = false }
   }, [projectId])
 
@@ -68,6 +74,11 @@ export default function TodayBriefingDialog({ projectId }) {
   }
 
   const agoraNao = () => {
+    if (preparando) {
+      ignorarRef.current = true
+      setPreparando(false)
+      return
+    }
     markTodayBriefingSeen(projectId).catch(() => {})
     setAberto(false)
   }
@@ -98,7 +109,7 @@ export default function TodayBriefingDialog({ projectId }) {
       await saveTodayPlan({ projectId, items: itens })
       setAberto(false)
       toast?.({ title: tf('Para Hoje montado com {n} item(ns).', { n: itens.length }), tone: 'success' })
-      nav('/para-hoje')
+      nav('/todos?tab=hoje')
     } catch (e) {
       setErro(apiError(e))
     } finally {
@@ -111,11 +122,20 @@ export default function TodayBriefingDialog({ projectId }) {
 
   return (
     <Dialog
-      open={aberto}
+      open={aberto || preparando}
       onOpenChange={(v) => { if (!v) agoraNao() }}
       title={t('Para Hoje — o que vamos fazer hoje?')}
       size="lg"
     >
+      {preparando && !briefing && (
+        <div className="flex flex-col items-center gap-3 py-8 text-center" role="status" aria-live="polite">
+          <Spinner size="lg" label={t('Preparando o Para Hoje…')} />
+          <p className="text-sm font-medium text-fg">{t('Preparando o Para Hoje…')}</p>
+          <p className="text-xs text-fg-muted">
+            {t('Atualizando o board remoto, PRs e pendências do dia anterior.')}
+          </p>
+        </div>
+      )}
       {briefing && (
         <div className="space-y-4">
           <p className="text-sm text-fg-muted">
@@ -196,8 +216,16 @@ export default function TodayBriefingDialog({ projectId }) {
           {erro && <p className="text-sm text-danger">{erro}</p>}
 
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {salvando && (
+              <span className="mr-auto flex items-center gap-1.5 text-xs text-fg-muted" role="status">
+                <Spinner size="xs" />
+                {t('Montando Para Hoje…')}
+              </span>
+            )}
             <Button variant="ghost" onClick={agoraNao} disabled={salvando}>{t('Agora não')}</Button>
-            <Button onClick={montar} loading={salvando} disabled={salvando}>{t('Montar Para Hoje')}</Button>
+            <Button onClick={montar} loading={salvando} disabled={salvando}>
+              {salvando ? t('Montando Para Hoje…') : t('Montar Para Hoje')}
+            </Button>
           </div>
         </div>
       )}
