@@ -45,8 +45,8 @@ const SECTIONS = [
   },
   {
     icon: '8',
-    title: 'Meu Dia e relatórios',
-    body: 'A tela Meu Dia é o ponto central do dia de trabalho:\n- Notas do dia com template de foco, tarefas e bloqueios\n- Geração de relatório com resumo de atividades\n- Timeline de atividade do dia',
+    title: 'TODOs e Nota do dia',
+    body: 'A tela de TODOs reúne as pendências e a nota do dia:\n- Lista de pendências com prioridade, recorrência e agendamento\n- Nota do dia em markdown\n- Geração de relatório do dia com resumo de atividades\n- Timeline de atividade do dia',
   },
   {
     icon: '9',

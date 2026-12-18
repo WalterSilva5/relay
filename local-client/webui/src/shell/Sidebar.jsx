@@ -11,7 +11,6 @@ const GROUPS = [
     items: [
       ['/board', 'Board', 'board'],
       ['/dashboard', 'Dashboard', 'dashboard'],
-      ['/meu-dia', 'Meu Dia', 'calendar'],
       ['/para-hoje', 'Para Hoje', 'calendar'],
       ['/todos', 'TODOs', 'check'],
       ['/projetos', 'Projetos', 'folder'],

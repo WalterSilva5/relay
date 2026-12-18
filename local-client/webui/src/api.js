@@ -122,7 +122,7 @@ export const createStudyPlanWithFiles = ({ title, category, description = '', fi
   return api.post('/study/plans/with-files', fd).then((r) => r.data)
 }
 
-// Meu Dia
+// Nota do dia (aba TODOs)
 export const getDaily = (date) => api.get(`/daily/${date}`).then((r) => r.data)
 export const saveDaily = (date, body) => api.put(`/daily/${date}`, { body }).then((r) => r.data)
 export const genDailyReport = (date) => api.post(`/daily/${date}/report`).then((r) => r.data)

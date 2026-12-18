@@ -128,6 +128,25 @@ export default function TodayBriefingDialog({ projectId }) {
               })}
           </p>
 
+          {briefing.remote && (
+            briefing.remote.ok ? (
+              <p className="text-xs text-fg-muted">
+                {tf('Remoto atualizado: {atualizados} atualizado(s), {novos} novo(s), {movimentos} movimento(s) · {prs} PR(s) aberto(s).', {
+                  atualizados: briefing.remote.updated ?? 0,
+                  novos: briefing.remote.created ?? 0,
+                  movimentos: (briefing.remote.movements || []).length,
+                  prs: (briefing.remote.prs || []).length,
+                })}
+              </p>
+            ) : briefing.remote.configured ? (
+              <p className="text-xs text-warning">
+                {tf('Não deu para atualizar o remoto: {erro}', { erro: briefing.remote.error || '?' })}
+              </p>
+            ) : (
+              <p className="text-xs text-fg-muted">{t('Sem board remoto configurado — sugestões apenas dos dados locais.')}</p>
+            )
+          )}
+
           {sugestoes.length > 0 ? (
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{t('Itens a fazer')}</p>

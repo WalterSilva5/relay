@@ -83,7 +83,8 @@ def test_briefing_sugere_e_marca_visto(client):
     assert r.status_code == 200, r.text
     dados = r.json()
     assert dados["created"] == 3
-    assert len(dados["items"]) == 3
+    # a visão "de hoje" é a dos TODOs que vencem hoje: 3 do plano + o TODO de 10:00
+    assert len(dados["items"]) == 4
 
     # segunda leitura no mesmo dia não pergunta de novo
     b2 = client.get("/api/today/briefing", params={"projectId": pid}).json()
@@ -157,3 +158,72 @@ def test_lembrete_do_sistema_uma_vez_por_item(client):
         assert lembrar_pendentes(s, agora, notify=enviados.append) == []
     finally:
         s.close()
+
+
+def test_briefing_traz_pendencias_de_ontem(client, tmp_path, monkeypatch):
+    from relay import config
+    from relay.day_closing import save_review
+
+    monkeypatch.setattr(config, "WORKSPACES_DIR", tmp_path / "ws")
+    monkeypatch.setattr(config, "_CONFIG_FILE", tmp_path / "cfg.json")
+    config.save_config({})
+    ws = config.create_workspace("T")
+    config.set_active_workspace(ws["id"])
+
+    pid = client.post("/api/projects", json={"name": "Ontem", "key": "ONT"}).json()["id"]
+    ontem = (date.today() - timedelta(days=1)).isoformat()
+
+    # item do plano de ontem que ficou em aberto
+    client.post("/api/today/items", json={"text": "revisar o caixa", "date": ontem, "time": "10:00"})
+    # bloqueio registrado na daily de ontem
+    client.post(f"/api/projects/{pid}/daily", json={
+        "body": "DBA pediu para aguardar a tabela X", "date": ontem, "kind": "BLOCKER",
+        "title": "tabela X em homologação",
+    })
+    # fechamento de ontem com "Para amanhã" e "Bloqueios"
+    save_review(dia=ontem, closing=(
+        "## Autocrítica\nDemorei no PR.\n\n"
+        "## Para amanhã\n- revisar PR 99\n- fechar o relatório\n\n"
+        "## Bloqueios\n- aguardando acesso ao DBA"
+    ))
+
+    b = client.get("/api/today/briefing", params={"projectId": pid, "refresh": "false"}).json()
+    por_texto = {s["text"]: s for s in b["suggestions"]}
+    assert "revisar o caixa" in por_texto
+    assert por_texto["revisar o caixa"]["source"] == "ontem"
+    assert por_texto["revisar o caixa"]["reason"] == "ficou de ontem"
+    assert por_texto["revisar o caixa"]["checked"] is True
+    assert "revisar PR 99" in por_texto
+    assert "fechamento de ontem" in por_texto["revisar PR 99"]["reason"]
+    assert "aguardando acesso ao DBA" in por_texto
+    assert por_texto["aguardando acesso ao DBA"]["urgent"] is True
+    assert "tabela X em homologação" in por_texto
+    assert por_texto["tabela X em homologação"]["reason"] == "bloqueio de ontem"
+
+
+def test_plano_vira_todo_existente(client):
+    """Itens do plano "Para Hoje" são TODOs de verdade (fonte única)."""
+    pid, cols = client.post("/api/projects", json={"name": "TodoUnico", "key": "TDU"}).json()["id"], None
+    r = client.post("/api/today/plan", json={"projectId": pid, "items": [
+        {"text": "MIG-1 revisar caixa", "time": "14:00", "source": "board", "taskCode": "MIG-1"},
+        {"text": "sem hora", "source": "manual"},
+    ]})
+    assert r.status_code == 200
+    todos = client.get("/api/todos").json()
+    por_texto = {t["text"]: t for t in todos}
+    assert "MIG-1 revisar caixa" in por_texto
+    assert por_texto["MIG-1 revisar caixa"]["dueAt"].startswith(date.today().isoformat() + "T14:00")
+    assert "sem hora" in por_texto  # sem horário vence 23:59 e continua no TODO
+    assert por_texto["sem hora"]["dueAt"].endswith("23:59:00")
+
+    # editar horário pelo Para Hoje altera o mesmo TODO
+    item_id = r.json()["items"][0]["id"]
+    atualizado = client.patch(f"/api/today/items/{item_id}", json={"time": "16:30"}).json()
+    assert atualizado["time"] == "16:30"
+    todo = next(t for t in client.get("/api/todos").json() if t["id"] == item_id)
+    assert todo["dueAt"].endswith("16:30:00")
+
+    # concluir pelo TODO reflete no Para Hoje
+    client.patch(f"/api/todos/{item_id}", json={"done": True})
+    lista = client.get("/api/today/items").json()
+    assert lista["counts"]["done"] == 1

@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
-import { getTodos, addTodo, updateTodo, deleteTodo } from '../api'
+import {
+  addTodo, deleteTodo, genDailyReport, getDaily, getDailyActivity, getTodos,
+  saveDaily, updateTodo,
+} from '../api'
 import { t, tf } from '../i18n'
+import { isoLocal } from '../dateutil.js'
 import Icon from '../components/Icon'
 import {
-  Button, Checkbox, DataTable, Input, PageHeader, Select, Toolbar,
+  Button, Card, CardHeader, Checkbox, DataTable, EmptyState, Input, PageHeader,
+  Select, Tabs, Textarea, Toolbar, useToast,
 } from '../ui'
 
 const PRIORITIES = [
@@ -27,7 +32,135 @@ function toLocalInput(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+function fmtWhen(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return ''
+  return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+}
+
+function NotaDoDia() {
+  const [date, setDate] = useState(isoLocal())
+  const [body, setBody] = useState('')
+  const [report, setReport] = useState('')
+  const [activity, setActivity] = useState([])
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [generating, setGenerating] = useState(false)
+  const { toast } = useToast()
+
+  function load(d) {
+    setError('')
+    Promise.all([getDaily(d), getDailyActivity(d)])
+      .then(([daily, acts]) => {
+        setBody(daily?.body || '')
+        setReport(daily?.report || '')
+        setActivity(Array.isArray(acts) ? acts : [])
+      })
+      .catch((e) => setError(String(e.message || e)))
+  }
+
+  useEffect(() => {
+    load(date)
+  }, [date])
+
+  function onSave() {
+    setError('')
+    setSaving(true)
+    saveDaily(date, body)
+      .then(() => toast?.({ title: t('Salvo'), description: t('Nota do dia'), tone: 'success' }))
+      .catch((e) => setError(String(e.message || e)))
+      .finally(() => setSaving(false))
+  }
+
+  function onGenerate() {
+    setError('')
+    setGenerating(true)
+    genDailyReport(date)
+      .then((r) => {
+        setReport(r?.report || '')
+        toast?.({ title: t('Salvo'), description: t('Relatório do dia'), tone: 'success' })
+        load(date)
+      })
+      .catch((e) => setError(String(e.message || e)))
+      .finally(() => setGenerating(false))
+  }
+
+  return (
+    <div className="space-y-4">
+      {error && (
+        <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
+          {error}
+        </div>
+      )}
+
+      <div className="w-full sm:w-40">
+        <Input
+          type="date"
+          value={date}
+          aria-label={t('Data')}
+          onChange={(e) => setDate(e.target.value)}
+        />
+      </div>
+
+      <Card>
+        <CardHeader title={t('Nota do dia')} />
+        <div className="mt-3 space-y-3">
+          <Textarea
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder={t('Escreva sua nota em markdown...')}
+            rows={12}
+            aria-label={t('Nota do dia')}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={onSave} loading={saving}>
+              {saving ? t('Salvando...') : t('Salvar')}
+            </Button>
+            <Button variant="secondary" onClick={onGenerate} loading={generating}>
+              {generating ? t('Gerando...') : t('Gerar relatório do dia')}
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {report && (
+        <Card>
+          <CardHeader title={t('Relatório do dia')} />
+          <div className="mt-3 whitespace-pre-wrap text-base text-fg">{report}</div>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader title={t('Atividade do dia')} />
+
+        {activity.length === 0 ? (
+          <EmptyState
+            icon={<Icon name="activity" size={20} />}
+            title={t('Nenhuma atividade.')}
+          />
+        ) : (
+          <ul className="mt-3 divide-y divide-border">
+            {activity.map((a, i) => (
+              <li key={a.id ?? i} className="flex items-baseline gap-3 py-2">
+                <span className="w-12 shrink-0 text-xs tabular-nums text-fg-muted">
+                  {fmtWhen(a.createdAt)}
+                </span>
+                <span className="min-w-0 text-sm text-fg">
+                  <span className="font-semibold">{a.action}</span>
+                  {a.detail ? ` — ${a.detail}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  )
+}
+
 export default function Todos() {
+  const [tab, setTab] = useState('todos')
   const [todos, setTodos] = useState([])
   const [text, setText] = useState('')
   const [priority, setPriority] = useState('MEDIUM')
@@ -216,9 +349,21 @@ export default function Todos() {
     <div className="space-y-6">
       <PageHeader
         title={t('TODOs')}
-        description={t('Lista rápida de pendências.')}
+        description={t('Lista de pendências e nota do dia em um só lugar.')}
       />
 
+      <Tabs
+        tabs={[
+          { value: 'todos', label: t('TODOs') },
+          { value: 'nota', label: t('Nota do dia') },
+        ]}
+        value={tab}
+        onValueChange={setTab}
+        ariaLabel={t('TODOs e Nota do dia')}
+      />
+
+      {tab === 'todos' && (
+        <>
       {error && (
         <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
           {error}
@@ -282,6 +427,10 @@ export default function Todos() {
           {tf('{done} de {total} concluídos', { done: doneCount, total: todos.length })}
         </span>
       </Toolbar>
+        </>
+      )}
+
+      {tab === 'nota' && <NotaDoDia />}
     </div>
   )
 }

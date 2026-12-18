@@ -178,10 +178,18 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - API: `GET /api/daily-briefings?date=`, `GET /api/daily-startup/status`, `POST /api/daily-startup/run` (`{"force": true}`).
 - Dashboard mostra "Relatórios do dia" com botão "Gerar agora".
 
+### TODOs (pendências + nota do dia)
+
+- A antiga tela "Meu Dia" virou a aba **Nota do dia** dentro de `/todos` (nota markdown, relatório do dia e atividade). `/meu-dia` redireciona para `/todos`; item removido da navegação e da paleta.
+
 ### Para Hoje (plano do dia)
 
-- `relay/today.py` + `relay/api/ext_today.py`: briefing na primeira abertura do board do projeto no dia (sugestões do board/TODOs + perguntas), plano em `today_items` (horário `HH:MM` opcional), pendências de dias anteriores, `GET /api/today/due`.
-- `relay/today_reminders.py`: thread que envia `notify-send` uma vez por item no horário marcado; o aviso no app é o componente `TodayReminders` (polling de `/due`, com Feito/Adiar 10min).
+- Antes do briefing (`GET /api/today/briefing?projectId=`, `refresh=true` por padrão), `relay/azure_sync.py` consulta o board remoto (`az boards query`) e os PRs ativos (`az repos pr list`) a partir do `boardUrl` do projeto, aplica criados/atualizados/movimentos no banco local e transforma movimentos e PRs sem review em sugestões. Falha/tempo esgotado/sem `az` só gera aviso no `remote.error`; o briefing segue com os dados locais.
+- O briefing também puxa o dia anterior (`today.sugestoes_do_dia_anterior`): itens abertos do plano de ontem, os "Para amanhã"/"Bloqueios" do fechamento de ontem (histórico em `day_closing_history.json`, `day_closing.get_review`) e bloqueios/pendências da daily de ontem no banco.
+
+
+- `relay/today.py` + `relay/api/ext_today.py`: briefing na primeira abertura do board do projeto no dia (sugestões do board/TODOs + perguntas). Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+HH:MM (`tags=para-hoje`, `notes=origem=<fonte>[;semhora=1]`); a visão `Para Hoje` é a dos TODOs que vencem hoje + atrasados; `GET /api/today/due`. Tabela antiga `today_items` é migrada para `todos` no `init_db` e esvaziada.
+- `relay/today_reminders.py`: thread que envia `notify-send` uma vez por TODO no horário (`todos.reminded_at`); o aviso no app é o `PendingTodosReminder` existente (Feito / Adiar 10min / Ver).
 - UI: diálogo `TodayBriefingDialog` no Board (primeira abertura do dia por projeto), página `/para-hoje` (adicionar, horário, concluir, trazer pendências).
 
 ### Uso de IA e rotina agendada

@@ -4797,6 +4797,9 @@ def update_todo(todo_id: int, body: TodoUpdate, s: Session = Depends(db)):
     if "dueAt" in data:
         t.due_at = _parse_dt(body.dueAt)
         t.snoozed_until = None  # reagendou: limpa o adiamento
+        t.reminded_at = None    # novo horário: volta a lembrar
+    if body.done is False:
+        t.reminded_at = None
     if "projectId" in data:
         t.project_id = body.projectId
     if "tags" in data:
@@ -4813,6 +4816,7 @@ def snooze_todo(todo_id: int, body: TodoSnooze, s: Session = Depends(db)):
         raise HTTPException(status_code=404, detail="TODO não encontrado")
     from datetime import timedelta
     t.snoozed_until = datetime.now() + timedelta(minutes=max(1, body.minutes))
+    t.reminded_at = None
     s.commit()
     s.refresh(t)
     return _todo_dict(t)

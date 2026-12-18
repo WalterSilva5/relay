@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getPendingTodos, snoozeTodo } from '../api'
+import { getPendingTodos, snoozeTodo, updateTodo } from '../api'
 import { t, tf } from '../i18n'
 import Icon from './Icon.jsx'
 import { Button } from '../ui/index.js'
@@ -25,6 +25,19 @@ export default function PendingTodosReminder() {
   }, [])
 
   if (!pending.count || dismissed) return null
+
+  const feito = async (item) => {
+    try {
+      await updateTodo(item.id, { done: true })
+    } catch {
+      /* a próxima consulta resolve */
+    }
+    setPending((atual) => ({
+      ...atual,
+      count: Math.max(0, (atual.count || 0) - 1),
+      items: (atual.items || []).filter((x) => x.id !== item.id),
+    }))
+  }
 
   const snoozeAll = async () => {
     try {
@@ -57,6 +70,14 @@ export default function PendingTodosReminder() {
         >
           <Icon name="close" size={14} />
         </Button>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        {(pending.items || []).slice(0, 3).map((item) => (
+          <div key={item.id} className="flex items-center gap-1.5 rounded border border-border bg-surface px-2 py-1">
+            <span className="min-w-0 flex-1 truncate text-xs text-fg">{item.text}</span>
+            <Button variant="ghost" size="sm" onClick={() => feito(item)}>{t('Feito')}</Button>
+          </div>
+        ))}
       </div>
       <div className="flex items-center justify-end gap-1.5">
         <Button variant="secondary" size="sm" onClick={snoozeAll}>

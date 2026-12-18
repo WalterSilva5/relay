@@ -110,7 +110,11 @@ export default function ParaHoje() {
           {item.taskCode && <span className="mr-1 font-semibold">{item.taskCode}</span>}
           {item.text}
         </span>
-        {item.source === 'manual' ? null : <Badge variant="neutral" size="sm">{item.source === 'todo' ? 'TODO' : 'board'}</Badge>}
+        {item.source === 'manual' ? null : (
+          <Badge variant="neutral" size="sm">
+            {item.source === 'todo' ? 'TODO' : item.source === 'ontem' ? t('ontem') : item.source === 'pr' ? 'PR' : 'board'}
+          </Badge>
+        )}
         {atrasado && <Badge variant="warning" size="sm">{t('agora')}</Badge>}
         <Button
           variant="ghost"

@@ -1,4 +1,8 @@
-"""API do plano "Para Hoje": briefing de abertura, itens e horários."""
+"""API do plano "Para Hoje": briefing de abertura, itens e horários.
+
+Os itens do plano são a própria tabela `todos` (fonte única dos itens
+agendados do app): `/api/today/*` só aplica a visão "de hoje" em cima dela.
+"""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -9,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from relay import today as today_mod
-from relay.db.models import TodayItem, get_session
+from relay.db.models import Todo, get_session
 
 router = APIRouter()
 
@@ -55,11 +59,23 @@ def _validar_dia(valor: str | None) -> str:
     return bruto
 
 
+def _todo_do_item(item_id: int, s: Session) -> Todo:
+    it = s.get(Todo, item_id)
+    if not it:
+        raise HTTPException(404, "Item não encontrado")
+    return it
+
+
 @router.get("/api/today/briefing")
-def today_briefing(projectId: int, force: bool = False, s: Session = Depends(db)):
-    """Resumo de abertura do dia: sugestões + perguntas. `shouldAsk` diz se é a 1ª vez hoje."""
+def today_briefing(projectId: int, force: bool = False, refresh: bool = True,
+                   s: Session = Depends(db)):
+    """Resumo de abertura do dia: sugestões + perguntas. `shouldAsk` diz se é a 1ª vez hoje.
+
+    Com `refresh=true` (padrão), antes de montar as sugestões busca novidades
+    no board remoto (Azure) e nos PRs ativos do projeto.
+    """
     try:
-        return today_mod.briefing(s, projectId, force=force)
+        return today_mod.briefing(s, projectId, force=force, refresh=refresh)
     except ValueError as e:
         raise HTTPException(404, str(e))
 
@@ -72,7 +88,7 @@ def today_briefing_seen(body: BriefingSeenBody, s: Session = Depends(db)):
 
 @router.post("/api/today/plan")
 def today_plan(body: PlanBody, s: Session = Depends(db)):
-    """Cria os itens escolhidos/escritos no briefing e marca o dia como visto."""
+    """Cria os itens escolhidos/escritos no briefing (como TODOs) e marca o dia como visto."""
     dia = _validar_dia(body.date)
     criados = today_mod.criar_itens(
         s, body.items, dia=dia, project_id=body.projectId,
@@ -103,36 +119,52 @@ def today_item_create(body: ItemBody, s: Session = Depends(db)):
 
 @router.patch("/api/today/items/{item_id}")
 def today_item_update(item_id: int, body: ItemBody, s: Session = Depends(db)):
-    it = s.query(TodayItem).filter(TodayItem.id == item_id).first()
-    if not it:
-        raise HTTPException(404, "Item não encontrado")
+    it = _todo_do_item(item_id, s)
     if body.text is not None:
         texto = body.text.strip()
         if not texto:
             raise HTTPException(400, "text não pode ser vazio")
         it.text = texto[:500]
-    if body.time is not None:
-        it.time = today_mod.normalizar_hora(body.time)
-        it.reminded_at = None  # horário mudou: lembra de novo na hora nova
+    mudou_horario = False
     if body.date is not None:
-        it.date = _validar_dia(body.date)
-        it.reminded_at = None
+        dia = _validar_dia(body.date)
+        hora = today_mod.normalizar_hora(body.time) if body.time is not None else (
+            None if ";semhora=1" in (it.notes or "") or not it.due_at else it.due_at.strftime("%H:%M")
+        )
+        it.due_at = datetime.fromisoformat(f"{dia}T{hora or '23:59'}:00")
+        _ajustar_semhora(it, bool(hora))
+        mudou_horario = True
+    elif body.time is not None:
+        hora = today_mod.normalizar_hora(body.time)
+        dia = (it.due_at.date().isoformat() if it.due_at else today_mod.hoje_iso())
+        it.due_at = datetime.fromisoformat(f"{dia}T{hora or '23:59'}:00")
+        _ajustar_semhora(it, bool(hora))
+        mudou_horario = True
     if body.projectId is not None:
         it.project_id = body.projectId
     if body.done is not None:
         it.done = bool(body.done)
-        it.done_at = datetime.now() if it.done else None
-    it.updated_at = datetime.utcnow()
+        it.completed_at = datetime.utcnow() if it.done else None
+    if mudou_horario:
+        it.snoozed_until = None
+        it.reminded_at = None
     s.commit()
     s.refresh(it)
     return today_mod.item_dict(it)
 
 
+def _ajustar_semhora(it: Todo, tem_hora: bool) -> None:
+    partes = [p.strip() for p in (it.notes or "").split(";") if p.strip() and p.strip() != "semhora=1"]
+    if not tem_hora:
+        partes.append("semhora=1")
+    if not any(p.startswith("origem=") for p in partes):
+        partes.insert(0, "origem=manual")
+    it.notes = ";".join(partes)
+
+
 @router.delete("/api/today/items/{item_id}")
 def today_item_delete(item_id: int, s: Session = Depends(db)):
-    it = s.query(TodayItem).filter(TodayItem.id == item_id).first()
-    if not it:
-        raise HTTPException(404, "Item não encontrado")
+    it = _todo_do_item(item_id, s)
     s.delete(it)
     s.commit()
     return {"ok": True}
@@ -141,17 +173,16 @@ def today_item_delete(item_id: int, s: Session = Depends(db)):
 @router.post("/api/today/items/{item_id}/snooze")
 def today_item_snooze(item_id: int, body: SnoozeBody | None = None,
                       s: Session = Depends(db)):
-    """Adia o lembrete: o horário passa a ser agora + N minutos (padrão 10)."""
-    it = s.query(TodayItem).filter(TodayItem.id == item_id).first()
-    if not it:
-        raise HTTPException(404, "Item não encontrado")
+    """Adia o lembrete: o TODO passa a vencer em agora + N minutos (padrão 10)."""
+    it = _todo_do_item(item_id, s)
     minutos = max(1, min(240, int((body or SnoozeBody()).minutes or 10)))
     novo = datetime.now() + timedelta(minutes=minutos)
-    it.time = novo.strftime("%H:%M")
-    it.date = novo.date().isoformat()
+    it.due_at = novo.replace(second=0, microsecond=0)
     it.done = False
-    it.done_at = None
+    it.completed_at = None
+    it.snoozed_until = None
     it.reminded_at = None
+    _ajustar_semhora(it, True)
     it.updated_at = datetime.utcnow()
     s.commit()
     s.refresh(it)
@@ -160,5 +191,5 @@ def today_item_snooze(item_id: int, body: SnoozeBody | None = None,
 
 @router.get("/api/today/due")
 def today_due(s: Session = Depends(db)):
-    """Itens de hoje cujo horário já chegou e não foram feitos."""
+    """TODOs cujo horário já chegou e não foram feitos."""
     return {"items": today_mod.due_items(s)}

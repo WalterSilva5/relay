@@ -774,6 +774,7 @@ class Todo(Base):
     priority = Column(String(10), default="MEDIUM")
     notes = Column(Text)
     snoozed_until = Column(DateTime)       # adiar: silencia o lembrete até este momento
+    reminded_at = Column(DateTime)         # última notificação do sistema (evita repetir)
     recurrence = Column(String(10), default="NONE")  # NONE | DAILY | WEEKLY | MONTHLY
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"))
     tags = Column(String(500), default="")  # separadas por vírgula
@@ -971,10 +972,47 @@ def _run_light_migrations(engine):
             tadds.append("ALTER TABLE todos ADD COLUMN project_id INTEGER REFERENCES projects(id)")
         if "tags" not in tcols:
             tadds.append("ALTER TABLE todos ADD COLUMN tags VARCHAR(500) DEFAULT ''")
+        if "reminded_at" not in tcols:
+            tadds.append("ALTER TABLE todos ADD COLUMN reminded_at DATETIME")
         if tadds:
             with engine.begin() as conn:
                 for stmt in tadds:
                     conn.execute(text(stmt))
+    if "today_items" in tables:
+        # Migração única: o plano "Para Hoje" antigo (today_items) passa a ser
+        # TODO (fonte única de itens agendados). A tabela antiga fica vazia.
+        try:
+            with engine.begin() as conn:
+                linhas = conn.execute(text(
+                    "SELECT date, time, text, done, done_at, source, project_id, task_code "
+                    "FROM today_items ORDER BY id"
+                )).mappings().all()
+                base = conn.execute(text("SELECT COUNT(*) FROM todos")).scalar() or 0
+                for i, r in enumerate(linhas):
+                    dia = r["date"] or datetime.now().date().isoformat()
+                    hora = (r["time"] or "").strip()
+                    try:
+                        due = datetime.fromisoformat(f"{dia}T{hora or '23:59'}:00" if hora else f"{dia}T23:59:00")
+                    except ValueError:
+                        due = None
+                    texto_item = (r["text"] or "").strip()
+                    if not texto_item:
+                        continue
+                    notas = f"origem={r['source'] or 'manual'}" + ("" if hora else ";semhora=1")
+                    conn.execute(text(
+                        "INSERT INTO todos (text, done, sort_order, created_at, completed_at, due_at, "
+                        "priority, notes, snoozed_until, recurrence, project_id, tags, reminded_at) "
+                        "VALUES (:text, :done, :ord, :criado, :feito, :due, 'MEDIUM', :notas, NULL, 'NONE', "
+                        ":pid, 'para-hoje', NULL)"
+                    ), {
+                        "text": texto_item[:500], "done": 1 if r["done"] else 0,
+                        "ord": base + i, "criado": datetime.utcnow(),
+                        "feito": r["done_at"], "due": due, "notas": notas,
+                        "pid": r["project_id"],
+                    })
+                conn.execute(text("DELETE FROM today_items"))
+        except Exception:  # noqa: BLE001
+            pass
     if "board_columns" in tables:
         # Fluxo corrigido: Dev Review vem ANTES de Dev Box (Dev Box é o último
         # estado do dev, antes de In Test). Bancos que ainda têm a ordem antiga

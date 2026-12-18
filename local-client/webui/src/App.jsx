@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Route, Routes, Navigate, useNavigate } from 'react-router-dom'
 import Dashboard from './pages/Dashboard.jsx'
-import MeuDia from './pages/MeuDia.jsx'
 import Estudos from './pages/Estudos.jsx'
 import Reviews from './pages/Reviews.jsx'
 import PrReviews from './pages/PrReviews.jsx'
@@ -33,7 +32,6 @@ import { getActiveProjectId } from './components/ProjectSelector.jsx'
 import PendingTodosReminder from './components/PendingTodosReminder.jsx'
 import CoachTip from './components/CoachTip.jsx'
 import DayClosingDialog from './components/DayClosingDialog.jsx'
-import TodayReminders from './components/TodayReminders.jsx'
 import { getPendingTodos, getProjects, getWorkspaces } from './api'
 import { t } from './i18n'
 import AppShell from './shell/AppShell.jsx'
@@ -66,7 +64,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/meu-dia" element={<MeuDia />} />
+          <Route path="/meu-dia" element={<Navigate to="/todos" replace />} />
           <Route path="/estudos" element={<Estudos />} />
           <Route path="/projetos" element={<Projects />} />
           <Route path="/projects" element={<Navigate to="/projetos" replace />} />
@@ -101,7 +99,6 @@ export default function App() {
         <PendingTodosReminder />
         <CoachTip />
         <DayClosingDialog />
-        <TodayReminders />
       </AppShell>
     </ToastProvider>
   )

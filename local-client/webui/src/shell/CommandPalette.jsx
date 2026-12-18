@@ -8,7 +8,6 @@ const PAGES = [
   ['/reunioes', 'Reuniões', 'mic'],
   ['/board', 'Board', 'board'],
   ['/dashboard', 'Dashboard', 'dashboard'],
-  ['/meu-dia', 'Meu Dia', 'calendar'],
   ['/todos', 'TODOs', 'check'],
   ['/projetos', 'Projetos', 'folder'],
   ['/goals', 'Goals', 'target'],

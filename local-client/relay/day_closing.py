@@ -61,6 +61,60 @@ def _save(dados: dict, ws_id: str | None = None) -> None:
         pass
 
 
+# Histórico por data: o fechamento de hoje sobrescreve day_closing.json, então
+# guardamos cada dia em day_closing_history.json para o briefing de amanhã
+# poder ler os "Para amanhã" e os bloqueios de ontem.
+
+def _history_file(ws_id: str | None = None) -> Path:
+    ws = ws_id or get_active_workspace_id()
+    pasta = config.WORKSPACES_DIR / ws
+    pasta.mkdir(parents=True, exist_ok=True)
+    return pasta / "day_closing_history.json"
+
+
+def _read_history(ws_id: str | None = None) -> dict:
+    arquivo = _history_file(ws_id)
+    if arquivo.exists():
+        try:
+            dados = json.loads(arquivo.read_text())
+            if isinstance(dados, dict):
+                return dados
+        except (json.JSONDecodeError, OSError):
+            pass
+    return {}
+
+
+def _write_history(dados: dict, ws_id: str | None = None) -> None:
+    try:
+        _history_file(ws_id).write_text(json.dumps(dados, ensure_ascii=False, indent=2))
+    except OSError:
+        pass
+
+
+def _record_history(dados: dict, ws_id: str | None = None, dia: str | None = None) -> None:
+    dia = dia or dados.get("date") or _hoje()
+    review = dados.get("review") or {}
+    if not review and not dados.get("closedAt"):
+        return
+    hist = _read_history(ws_id)
+    anterior = hist.get(dia) or {}
+    review_final = dict(anterior.get("review") or {})
+    review_final.update(review)
+    hist[dia] = {
+        "review": review_final,
+        "closedAt": dados.get("closedAt") or anterior.get("closedAt"),
+    }
+    for chave in sorted(hist)[:-90]:
+        hist.pop(chave, None)
+    _write_history(hist, ws_id)
+
+
+def get_review(dia: str, ws_id: str | None = None) -> dict:
+    """Review salvo de um dia (ex.: ontem) no histórico."""
+    item = (_read_history(ws_id) or {}).get(dia) or {}
+    return item.get("review") or {}
+
+
 def status(ws_id: str | None = None) -> dict:
     dados = _state(ws_id)
     review = dados.get("review") or {}
@@ -79,8 +133,11 @@ def status(ws_id: str | None = None) -> dict:
 
 def save_review(ws_id: str | None = None, daily_doc: str = "",
                questions: list | None = None, answers: list | None = None,
-               closing: str = "") -> dict:
-    """Persiste a reflexão do fechamento (doc + perguntas + respostas + síntese)."""
+               closing: str = "", dia: str | None = None) -> dict:
+    """Persiste a reflexão do fechamento (doc + perguntas + respostas + síntese).
+
+    `dia` (AAAA-MM-DD) permite gravar o histórico de outro dia; sem ele, é hoje.
+    """
     from datetime import datetime as _dt
 
     def _limpar_itens(itens, chaves):
@@ -91,8 +148,13 @@ def save_review(ws_id: str | None = None, daily_doc: str = "",
             saida.append({k: str(item.get(k) or "")[:2000] for k in chaves})
         return saida[:12]
 
-    dados = _state(ws_id)
-    review = dados.get("review") or {}
+    alvo = (dia or "").strip() or _hoje()
+    if alvo == _hoje():
+        dados = _state(ws_id)
+        review = dados.get("review") or {}
+    else:
+        dados = {"date": alvo, "closedAt": None, "lastNotify": None}
+        review = get_review(alvo, ws_id) or {}
     if daily_doc is not None:
         review["dailyDoc"] = str(daily_doc or "")[:40000]
     if questions is not None:
@@ -103,7 +165,9 @@ def save_review(ws_id: str | None = None, daily_doc: str = "",
         review["closing"] = str(closing or "")[:20000]
     review["updatedAt"] = _dt.now().isoformat(timespec="seconds")
     dados["review"] = review
-    _save(dados, ws_id)
+    if alvo == _hoje():
+        _save(dados, ws_id)
+    _record_history(dados, ws_id, dia=alvo)
     return status(ws_id)
 
 
@@ -120,6 +184,7 @@ def close(ws_id: str | None = None, note: str = "", review: dict | None = None) 
                 atual[chave] = review[chave]
         dados["review"] = atual
     _save(dados, ws_id)
+    _record_history(dados, ws_id)
     return status(ws_id)
 
 
