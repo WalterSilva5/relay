@@ -12,6 +12,7 @@ const GROUPS = [
       ['/board', 'Board', 'board'],
       ['/dashboard', 'Dashboard', 'dashboard'],
       ['/meu-dia', 'Meu Dia', 'calendar'],
+      ['/para-hoje', 'Para Hoje', 'calendar'],
       ['/todos', 'TODOs', 'check'],
       ['/projetos', 'Projetos', 'folder'],
       ['/goals', 'Goals', 'target'],

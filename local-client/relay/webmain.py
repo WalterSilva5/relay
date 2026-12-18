@@ -40,6 +40,12 @@ def main():
         start_day_closing()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from relay.today_reminders import start_scheduler as start_today_reminders
+
+        start_today_reminders()
+    except Exception:  # noqa: BLE001
+        pass
 
     import uvicorn
 

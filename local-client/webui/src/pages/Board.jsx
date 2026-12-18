@@ -37,6 +37,7 @@ import { DELIVERED_STAGES, TESTED_STAGES, normalizeStageName } from '../metricsS
 import { apiError } from '../api'
 import TaskDetail from '../components/TaskDetail.jsx'
 import ProjectDaily from '../components/ProjectDaily.jsx'
+import TodayBriefingDialog from '../components/TodayBriefingDialog.jsx'
 import SprintPlanning from './SprintPlanning.jsx'
 import { t, tf } from '../i18n'
 import { typeLabel, PRIORITY_LABELS } from '../colors.js'
@@ -2244,6 +2245,8 @@ export default function Board() {
           </div>
         )}
       </Dialog>
+
+      <TodayBriefingDialog projectId={projectId} />
 
       {openCode && (
         <TaskDetail

@@ -781,6 +781,45 @@ class Todo(Base):
     project = relationship("Project")
 
 
+class TodayItem(Base):
+    """Item do plano "Para Hoje" (workspace-level; projeto opcional).
+
+    `date` é o dia local (AAAA-MM-DD). `time` é "HH:MM" local ou None (sem
+    horário). Quando há horário, o lembrete dispara nesse minuto.
+    """
+
+    __tablename__ = "today_items"
+
+    id = Column(Integer, primary_key=True)
+    date = Column(String(10), nullable=False, index=True)
+    time = Column(String(5), default="")  # "HH:MM" (local) ou ""
+    text = Column(String(500), nullable=False)
+    done = Column(Boolean, default=False, nullable=False)
+    done_at = Column(DateTime)
+    source = Column(String(20), default="manual")  # manual | board | todo
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"))
+    task_code = Column(String(40), default="")
+    sort_order = Column(Integer, default=0)
+    reminded_at = Column(DateTime)  # última notificação enviada
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class TodayBriefing(Base):
+    """Marca que o resumo de abertura do dia já foi mostrado (por projeto/dia)."""
+
+    __tablename__ = "today_briefings"
+
+    id = Column(Integer, primary_key=True)
+    date = Column(String(10), nullable=False, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    shown_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("date", "project_id", name="uq_today_briefing"),
+    )
+
+
 def advance_todo_recurrence(todo, now=None):
     """Concluir um TODO recorrente reagenda para a próxima ocorrência.
 

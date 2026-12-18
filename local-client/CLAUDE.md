@@ -178,6 +178,12 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - API: `GET /api/daily-briefings?date=`, `GET /api/daily-startup/status`, `POST /api/daily-startup/run` (`{"force": true}`).
 - Dashboard mostra "Relatórios do dia" com botão "Gerar agora".
 
+### Para Hoje (plano do dia)
+
+- `relay/today.py` + `relay/api/ext_today.py`: briefing na primeira abertura do board do projeto no dia (sugestões do board/TODOs + perguntas), plano em `today_items` (horário `HH:MM` opcional), pendências de dias anteriores, `GET /api/today/due`.
+- `relay/today_reminders.py`: thread que envia `notify-send` uma vez por item no horário marcado; o aviso no app é o componente `TodayReminders` (polling de `/due`, com Feito/Adiar 10min).
+- UI: diálogo `TodayBriefingDialog` no Board (primeira abertura do dia por projeto), página `/para-hoje` (adicionar, horário, concluir, trazer pendências).
+
 ### Uso de IA e rotina agendada
 
 - `relay/ai/usage.py`: telemetria local em `ai_usage` (feature, modelo, tokens de entrada/saída, duração, hora local). `invoke_text/json/vision` registram sozinhos; o provedor Claude Code devolve `usage` do CLI.

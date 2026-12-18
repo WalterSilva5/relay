@@ -26,12 +26,14 @@ import Skills from './pages/Skills.jsx'
 import Guia from './pages/Guia.jsx'
 import Configuracoes from './pages/Configuracoes.jsx'
 import UmAUm from './pages/UmAUm.jsx'
+import ParaHoje from './pages/ParaHoje.jsx'
 import Design from './pages/Design.jsx'
 import Calendario from './pages/Calendario.jsx'
 import { getActiveProjectId } from './components/ProjectSelector.jsx'
 import PendingTodosReminder from './components/PendingTodosReminder.jsx'
 import CoachTip from './components/CoachTip.jsx'
 import DayClosingDialog from './components/DayClosingDialog.jsx'
+import TodayReminders from './components/TodayReminders.jsx'
 import { getPendingTodos, getProjects, getWorkspaces } from './api'
 import { t } from './i18n'
 import AppShell from './shell/AppShell.jsx'
@@ -75,6 +77,7 @@ export default function App() {
           <Route path="/metricas" element={<Metricas />} />
           <Route path="/time" element={<Time />} />
           <Route path="/um-a-um" element={<UmAUm />} />
+          <Route path="/para-hoje" element={<ParaHoje />} />
           <Route path="/reunioes" element={<Reunioes />} />
           <Route path="/reviews" element={<Reviews />} />
           <Route path="/reviews-pr" element={<PrReviews />} />
@@ -98,6 +101,7 @@ export default function App() {
         <PendingTodosReminder />
         <CoachTip />
         <DayClosingDialog />
+        <TodayReminders />
       </AppShell>
     </ToastProvider>
   )

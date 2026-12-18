@@ -7500,6 +7500,7 @@ from relay.api import ext_flows as _ext_flows
 from relay.api import ext_insights as _ext_insights
 from relay.api import ext_misc as _ext_misc
 from relay.api import ext_one_on_one as _ext_one_on_one
+from relay.api import ext_today as _ext_today
 from relay.api import ext_techlinks as _ext_techlinks
 
 app.include_router(_ext_board.router)
@@ -7508,6 +7509,7 @@ app.include_router(_ext_flows.router)
 app.include_router(_ext_insights.router)
 app.include_router(_ext_misc.router)
 app.include_router(_ext_one_on_one.router)
+app.include_router(_ext_today.router)
 app.include_router(_ext_techlinks.router)
 
 

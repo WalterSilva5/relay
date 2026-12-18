@@ -401,6 +401,20 @@ export const saveDailyRoutine = (body) =>
 export const runDailyRoutine = (action) =>
   api.post('/daily-routine/run', { action }).then((r) => r.data)
 // Encerramento do dia (lembretes após as 18h)
+// Para Hoje: briefing de abertura do dia, itens e lembretes
+export const getTodayBriefing = (projectId, force = false) =>
+  api.get('/today/briefing', { params: { projectId, ...(force ? { force: 'true' } : {}) } }).then((r) => r.data)
+export const markTodayBriefingSeen = (projectId) =>
+  api.post('/today/briefing/seen', { projectId }).then((r) => r.data)
+export const saveTodayPlan = (body) => api.post('/today/plan', body).then((r) => r.data)
+export const getTodayItems = (date) =>
+  api.get('/today/items', { params: date ? { date } : {} }).then((r) => r.data)
+export const addTodayItem = (body) => api.post('/today/items', body).then((r) => r.data)
+export const updateTodayItem = (id, body) => api.patch(`/today/items/${id}`, body).then((r) => r.data)
+export const deleteTodayItem = (id) => api.delete(`/today/items/${id}`).then((r) => r.data)
+export const snoozeTodayItem = (id, minutes = 10) =>
+  api.post(`/today/items/${id}/snooze`, { minutes }).then((r) => r.data)
+export const getTodayDue = () => api.get('/today/due').then((r) => r.data)
 export const getDayClosing = () => api.get('/day-closing').then((r) => r.data)
 export const closeDay = (body = '') => {
   const payload = typeof body === 'string' ? { note: body } : body || {}
