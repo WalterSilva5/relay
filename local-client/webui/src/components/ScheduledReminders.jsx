@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { dismissReminder, getDueReminders } from '../api'
 import { t, tf } from '../i18n'
 import Icon from './Icon.jsx'
-import { NotificationAction, NotificationCard } from '../ui/index.js'
+import { NotificationCard } from '../ui/index.js'
 
 // Lembretes por horário (almoço, finalização do dia, etc.) com o resumo dos
 // TODOs de hoje. O sistema também notifica (thread no sidecar); aqui é o card
@@ -49,16 +49,18 @@ export default function ScheduledReminders() {
           subtitle={item.time}
           onClose={() => dispensar(item.id)}
           closeLabel={t('Dispensar')}
-          actions={(
-            <>
-              <NotificationAction onClick={() => dispensar(item.id)}>
-                {t('Dispensar')}
-              </NotificationAction>
-              <NotificationAction variant="primary" onClick={() => navigate('/todos?tab=hoje')}>
-                {t('Abrir TODOs')}
-              </NotificationAction>
-            </>
-          )}
+          actions={[
+            {
+              label: t('Dispensar'),
+              variant: 'ghost',
+              onClick: () => dispensar(item.id),
+            },
+            {
+              label: t('Abrir TODOs'),
+              variant: 'primary',
+              onClick: () => navigate('/todos?tab=hoje'),
+            },
+          ]}
         >
           {item.message && <p className="text-sm leading-relaxed text-notify-muted">{item.message}</p>}
           <div className="rounded-md border border-notify-border bg-notify-2 px-2 py-1.5 text-xs text-notify-muted">

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { getCoachConfig, getCoachTip } from '../api'
 import { t } from '../i18n'
 import Icon from './Icon.jsx'
-import { NotificationAction, NotificationCard } from '../ui/index.js'
+import { NotificationCard } from '../ui/index.js'
 
 // Coach proativo: busca uma dica curta e acionável do agente ao longo do dia
 // (a mesma do desktop) e a exibe num painel não intrusivo no canto inferior.
@@ -66,31 +66,29 @@ export default function CoachTip() {
       subtitle={tip.category || null}
       onClose={() => setDismissed(true)}
       closeLabel={t('Dispensar')}
-      actions={(
-        <>
-          <NotificationAction onClick={() => setDismissed(true)}>
-            {t('Dispensar')}
-          </NotificationAction>
-          <NotificationAction
-            variant="secondary"
-            onClick={() => {
-              setDismissed(true)
-              navigate('/todos?tab=hoje')
-            }}
-          >
-            {t('Abrir TODOs')}
-          </NotificationAction>
-          <NotificationAction
-            variant="primary"
-            onClick={() => {
-              setDismissed(true)
-              navigate('/assistente')
-            }}
-          >
-            {t('Abrir Assistente')}
-          </NotificationAction>
-        </>
-      )}
+      actions={[
+        {
+          label: t('Dispensar'),
+          variant: 'ghost',
+          onClick: () => setDismissed(true),
+        },
+        {
+          label: t('Abrir TODOs'),
+          variant: 'secondary',
+          onClick: () => {
+            setDismissed(true)
+            navigate('/todos?tab=hoje')
+          },
+        },
+        {
+          label: t('Abrir Assistente'),
+          variant: 'primary',
+          onClick: () => {
+            setDismissed(true)
+            navigate('/assistente')
+          },
+        },
+      ]}
     >
       <p className="text-sm leading-relaxed text-notify-muted">{tip.tip}</p>
     </NotificationCard>

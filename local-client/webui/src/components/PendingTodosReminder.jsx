@@ -55,25 +55,26 @@ export default function PendingTodosReminder() {
       title={tf('{n} TODO(s) para agora', { n: pending.count })}
       onClose={() => setDismissed(true)}
       closeLabel={t('Dispensar')}
-      actions={(
-        <>
-          <NotificationAction onClick={() => setDismissed(true)}>
-            {t('Dispensar')}
-          </NotificationAction>
-          <NotificationAction variant="secondary" onClick={snoozeAll}>
-            {t('Adiar 10min')}
-          </NotificationAction>
-          <NotificationAction
-            variant="primary"
-            onClick={() => {
-              setDismissed(true)
-              navigate('/todos')
-            }}
-          >
-            {t('Ver')}
-          </NotificationAction>
-        </>
-      )}
+      actions={[
+        {
+          label: t('Dispensar'),
+          variant: 'ghost',
+          onClick: () => setDismissed(true),
+        },
+        {
+          label: t('Adiar 10min'),
+          variant: 'secondary',
+          onClick: snoozeAll,
+        },
+        {
+          label: t('Ver'),
+          variant: 'primary',
+          onClick: () => {
+            setDismissed(true)
+            navigate('/todos')
+          },
+        },
+      ]}
     >
       <div className="flex min-w-0 flex-col gap-1">
         {(pending.items || []).slice(0, 3).map((item) => (

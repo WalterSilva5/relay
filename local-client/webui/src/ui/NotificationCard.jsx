@@ -1,8 +1,8 @@
 import clsx from 'clsx'
 
 // Cartão de notificação flutuante: superfície própria (tokens notify), barra
-// colorida por tipo e ações escuras/claras de alto contraste — visualmente
-// distinto dos cards comuns do app (que usam surface/elevated).
+// colorida por tipo e rodapé de ações em grade (2 colunas; ação ímpar e a
+// última ocupam a linha inteira) — nada de botões quebrando linha.
 const TONES = {
   accent: { bar: 'bg-accent', ring: 'ring-accent/60' },
   warning: { bar: 'bg-warning', ring: 'ring-warning/60' },
@@ -18,16 +18,19 @@ export function NotificationCard({
   onClose,
   closeLabel = 'Dispensar',
   children,
-  actions,
+  actions = [],
 }) {
   const t = TONES[tone] || TONES.info
+  const lista = Array.isArray(actions) ? actions : []
   return (
-    <div
+    <section
       role="status"
-      className="pointer-events-auto relative flex w-full flex-col gap-2.5 overflow-hidden rounded-xl border border-notify-border bg-notify p-3.5 pt-4 text-notify-fg shadow-lg"
+      aria-live="polite"
+      className="pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-xl border border-notify-border bg-notify text-notify-fg shadow-lg"
     >
       <span aria-hidden="true" className={clsx('absolute inset-x-0 top-0 h-1', t.bar)} />
-      <div className="flex items-start gap-2.5">
+
+      <header className="flex items-start gap-2.5 px-3.5 pb-2.5 pt-4">
         <span
           aria-hidden="true"
           className={clsx(
@@ -54,10 +57,31 @@ export function NotificationCard({
             </svg>
           </button>
         ) : null}
-      </div>
-      {children}
-      {actions ? <div className="flex flex-wrap items-center justify-end gap-1.5">{actions}</div> : null}
-    </div>
+      </header>
+
+      {children ? (
+        <div className="flex min-w-0 flex-col gap-2 px-3.5 pb-3">{children}</div>
+      ) : null}
+
+      {lista.length > 0 ? (
+        <footer className="grid grid-cols-2 gap-1.5 border-t border-notify-border/50 px-3.5 pb-3.5 pt-2.5">
+          {lista.map((action, i) => {
+            const wide = lista.length === 1 || (i === lista.length - 1 && lista.length % 2 === 1)
+            return (
+              <NotificationAction
+                key={`${action.label}-${i}`}
+                variant={action.variant}
+                disabled={action.disabled}
+                onClick={action.onClick}
+                className={clsx('w-full min-w-0', wide && 'col-span-2')}
+              >
+                {action.label}
+              </NotificationAction>
+            )
+          })}
+        </footer>
+      ) : null}
+    </section>
   )
 }
 
