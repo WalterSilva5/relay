@@ -20,7 +20,7 @@ function hojeHora() {
   return new Date().toTimeString().slice(0, 5)
 }
 
-export default function ParaHoje({ embedded = false }) {
+export default function ParaHoje({ embedded = false, onChange = null }) {
   const [dados, setDados] = useState(null)
   const [carregando, setCarregando] = useState(true)
   const [texto, setTexto] = useState('')
@@ -31,7 +31,10 @@ export default function ParaHoje({ embedded = false }) {
 
   const load = () =>
     getTodayItems()
-      .then(setDados)
+      .then((d) => {
+        setDados(d)
+        if (d) onChange?.()
+      })
       .catch((e) => setErro(apiError(e)))
       .finally(() => setCarregando(false))
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  addTodo, deleteTodo, genDailyReport, getDaily, getDailyActivity, getTodos,
+  addTodo, deleteTodo, genDailyReport, getDaily, getDailyActivity, getTodayItems, getTodos,
   saveDaily, updateTodo,
 } from '../api'
 import { t, tf } from '../i18n'
@@ -12,7 +12,7 @@ import PriorityInput from '../components/PriorityInput.jsx'
 import { dueTone, priorityCardClass } from '../todoVisual.js'
 import {
   Button, Card, CardHeader, Checkbox, DataTable, EmptyState, Input, PageHeader,
-  Select, Tabs, Textarea, Toolbar, useToast,
+  Select, Skeleton, StatCard, Tabs, Textarea, Toolbar, useToast,
 } from '../ui'
 
 const RECURRENCES = [
@@ -159,11 +159,59 @@ function NotaDoDia() {
 
 const TABS = ['todos', 'hoje', 'nota']
 
+function resumoDoDia(hoje) {
+  const itens = hoje?.items || []
+  const anteriores = hoje?.pendingPrevious || []
+  const abertos = itens.filter((i) => !i.done)
+  const fechados = itens.filter((i) => i.done)
+  const agora = new Date().toTimeString().slice(0, 5)
+  const atrasadosHoje = abertos.filter((i) => i.time && i.time <= agora)
+  const atrasados = anteriores.length + atrasadosHoje.length
+
+  let objetivo = ''
+  if (!itens.length) {
+    objetivo = t('Nenhum TODO para hoje ainda — monte o plano na aba Para Hoje.')
+  } else if (!abertos.length) {
+    objetivo = tf('Todos os {n} TODOs de hoje foram concluídos. Dia livre para o próximo foco.', { n: itens.length })
+  } else {
+    const foco = [...abertos].sort((a, b) => {
+      const pa = a.priorityNum ?? 9999
+      const pb = b.priorityNum ?? 9999
+      if (pa !== pb) return pa - pb
+      const ta = a.time || '99:99'
+      const tb = b.time || '99:99'
+      if (ta !== tb) return ta.localeCompare(tb)
+      return a.id - b.id
+    })[0]
+    const base = fechados.length
+      ? tf('Concluir os {n} TODOs restantes de hoje ({feitos} de {total} já feitos)', {
+          n: abertos.length, feitos: fechados.length, total: itens.length,
+        })
+      : tf('Concluir os {n} TODOs de hoje', { n: abertos.length })
+    const codigo = foco.code || `#${foco.id}`
+    objetivo = `${base} — ${tf('foco: #{prio} {codigo} {texto}', {
+      prio: foco.priorityNum ?? '—',
+      codigo,
+      texto: foco.text,
+    })}${atrasados ? ` · ${tf('{n} atrasado(s)', { n: atrasados })}` : ''}.`
+  }
+
+  return {
+    objetivo,
+    abertos: abertos.length,
+    fechados: fechados.length,
+    atrasados,
+    total: itens.length,
+    pct: itens.length ? Math.round((fechados.length / itens.length) * 100) : 0,
+  }
+}
+
 export default function Todos() {
   const [searchParams] = useSearchParams()
   const tabInicial = searchParams.get('tab')
   const [tab, setTab] = useState(TABS.includes(tabInicial) ? tabInicial : 'todos')
   const [todos, setTodos] = useState([])
+  const [hoje, setHoje] = useState(null)
   const [text, setText] = useState('')
   const [priorityNum, setPriorityNum] = useState('')
   const [recurrence, setRecurrence] = useState('NONE')
@@ -171,8 +219,12 @@ export default function Todos() {
   const [sort, setSort] = useState({ key: 'priority', direction: 'asc' })
   const [error, setError] = useState('')
 
-  const load = () =>
-    getTodos().then(setTodos).catch((e) => setError(String(e.message || e)))
+  const loadHoje = () => getTodayItems().then(setHoje).catch(() => {})
+  const loadTodos = () => getTodos().then(setTodos).catch((e) => setError(String(e.message || e)))
+  const load = () => {
+    loadTodos()
+    loadHoje()
+  }
 
   useEffect(() => {
     load()
@@ -394,6 +446,62 @@ export default function Todos() {
         description={t('Lista de pendências e nota do dia em um só lugar.')}
       />
 
+      {hoje ? (() => {
+        const r = resumoDoDia(hoje)
+        return (
+          <div className="space-y-3">
+            <Card padding="sm" className="border-accent/30 bg-accent-soft/20">
+              <div className="flex items-start gap-3">
+                <span className="grid h-control-lg w-control-lg shrink-0 place-items-center rounded-full bg-accent-soft text-accent">
+                  <Icon name="target" size={18} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{t('Objetivo do dia')}</p>
+                  <p className="mt-0.5 text-sm font-medium text-fg">{r.objetivo}</p>
+                </div>
+              </div>
+            </Card>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                label={t('Fechados hoje')}
+                value={r.fechados}
+                tone="success"
+                icon={<Icon name="check" size={18} />}
+                hint={tf('{pct}% do dia concluído', { pct: r.pct })}
+              />
+              <StatCard
+                label={t('Em aberto hoje')}
+                value={r.abertos}
+                tone="accent"
+                icon={<Icon name="calendar" size={18} />}
+                hint={t('para concluir hoje')}
+              />
+              <StatCard
+                label={t('Atrasados')}
+                value={r.atrasados}
+                tone={r.atrasados ? 'warning' : 'neutral'}
+                icon={<Icon name="clock" size={18} />}
+                hint={t('inclui pendências de dias anteriores')}
+              />
+              <StatCard
+                label={t('Total de hoje')}
+                value={r.total}
+                tone="neutral"
+                icon={<Icon name="clipboard" size={18} />}
+                hint={tf('{abertos} aberto(s) · {fechados} feito(s)', { abertos: r.abertos, fechados: r.fechados })}
+              />
+            </div>
+          </div>
+        )
+      })() : (
+        <div className="space-y-3" aria-busy="true">
+          <Skeleton h="h-16" />
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => <Skeleton key={i} h="h-24" />)}
+          </div>
+        </div>
+      )}
+
       <Tabs
         tabs={[
           { value: 'todos', label: t('TODOs') },
@@ -482,7 +590,7 @@ export default function Todos() {
         </>
       )}
 
-      {tab === 'hoje' && <ParaHoje embedded />}
+      {tab === 'hoje' && <ParaHoje embedded onChange={loadHoje} />}
 
       {tab === 'nota' && <NotaDoDia />}
     </div>

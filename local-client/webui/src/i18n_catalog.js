@@ -2,6 +2,21 @@
 // Idioma-fonte é o português (entradas ausentes caem no próprio texto).
 export const CATALOG = {
   en: {
+  "Objetivo do dia": "Day goal",
+  "Fechados hoje": "Done today",
+  "Em aberto hoje": "Open today",
+  "Atrasados": "Overdue",
+  "Total de hoje": "Today's total",
+  "Carregando resumo do dia…": "Loading day summary…",
+  "Nenhum TODO para hoje ainda — monte o plano na aba Para Hoje.": "No TODOs for today yet — build the plan in the For Today tab.",
+  "Todos os {n} TODOs de hoje foram concluídos. Dia livre para o próximo foco.": "All {n} TODOs for today are done. Day clear for the next focus.",
+  "Concluir os {n} TODOs de hoje": "Finish today's {n} TODOs",
+  "Concluir os {n} TODOs restantes de hoje ({feitos} de {total} já feitos)": "Finish the remaining {n} TODOs today ({feitos} of {total} already done)",
+  "foco: #{prio} {codigo} {texto}": "focus: #{prio} {codigo} {texto}",
+  "{pct}% do dia concluído": "{pct}% of the day completed",
+  "para concluir hoje": "to finish today",
+  "inclui pendências de dias anteriores": "includes previous days' pending items",
+  "{abertos} aberto(s) · {fechados} feito(s)": "{abertos} open · {fechados} done",
   "Sincronização na rede": "Network sync",
   "Espelhe o maestro (workspace ativo) com computadores na mesma rede. Um pode fornecer dados ao outro; antes de substituir, um backup automático é criado.": "Mirror the maestro (active workspace) with computers on the same network. Either one can provide data to the other; an automatic backup is created before replacing.",
   "Pronto para sincronizar": "Ready to sync",
