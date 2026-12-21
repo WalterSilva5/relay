@@ -5,6 +5,7 @@ import {
 import { t, tf } from '../i18n'
 import Icon from '../components/Icon.jsx'
 import PriorityInput from '../components/PriorityInput.jsx'
+import { priorityBorderClass, priorityCardClass } from '../todoVisual.js'
 import {
   Badge, Button, Card, CardHeader, Checkbox, EmptyState, Input, PageHeader, Skeleton, Spinner, useToast,
 } from '../ui'
@@ -110,7 +111,7 @@ export default function ParaHoje({ embedded = false }) {
     return (
       <div
         key={item.id}
-        className={`flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 ${atrasado ? 'border-warning/50 bg-warning-soft/40' : 'border-border'}`}
+        className={`flex flex-wrap items-center gap-2 rounded-md border border-border px-2 py-1.5 ${priorityBorderClass(item.priorityNum)} ${priorityCardClass(item.priorityNum, feito)} ${atrasado ? 'ring-1 ring-warning/50' : ''}`}
       >
         <Checkbox checked={item.done} onCheckedChange={() => alternar(item)} label="" />
         <PriorityInput

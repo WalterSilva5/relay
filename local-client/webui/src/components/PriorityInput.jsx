@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { Input } from '../ui'
+import { priorityTone } from '../todoVisual.js'
 
 // Campo numérico de prioridade (1 = mais alta). O mesmo número pode ser usado
 // em vários TODOs. Salva ao sair do campo ou pressionar Enter; Esc restaura.
@@ -24,6 +25,7 @@ export default function PriorityInput({ value, onCommit, className = 'w-16' }) {
     <Input
       size="sm"
       type="number"
+      tone={priorityTone(value)}
       min={1}
       step={1}
       inputMode="numeric"

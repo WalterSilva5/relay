@@ -9,6 +9,7 @@ import { isoLocal } from '../dateutil.js'
 import Icon from '../components/Icon'
 import ParaHoje from './ParaHoje.jsx'
 import PriorityInput from '../components/PriorityInput.jsx'
+import { dueTone, priorityCardClass } from '../todoVisual.js'
 import {
   Button, Card, CardHeader, Checkbox, DataTable, EmptyState, Input, PageHeader,
   Select, Tabs, Textarea, Toolbar, useToast,
@@ -324,14 +325,15 @@ export default function Todos() {
       width: 'w-48',
       render: (td) => {
         const overdue = !td.done && td.dueAt && new Date(td.dueAt).getTime() <= now
+        const tone = dueTone(td.dueAt, td.done)
         const label = overdue ? t('Vencido') : t('Horário de entrega (opcional)')
         return (
           <Input
             size="sm"
             type="datetime-local"
-            title={label}
+            tone={tone}
+            title={overdue ? t('Vencido') : tone === 'danger' ? t('Entrega em até 1 dia') : tone === 'warning' ? t('Entrega em até 4 dias') : t('Entrega em mais de 4 dias')}
             aria-label={label}
-            invalid={Boolean(overdue)}
             value={toLocalInput(td.dueAt)}
             onChange={(e) => onEdit(td.id, { dueAt: e.target.value || null })}
           />
@@ -447,6 +449,7 @@ export default function Todos() {
         columns={columns}
         rows={sorted}
         rowKey={(td) => td.id}
+        rowClassName={(td) => priorityCardClass(td.priorityNum, td.done)}
         sort={sort}
         onSortChange={(next) => setSort(next || { key: 'priority', direction: 'asc' })}
         empty={t('Nenhuma pendência ainda.')}

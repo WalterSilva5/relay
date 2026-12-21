@@ -2,6 +2,9 @@
 // Idioma-fonte é o português (entradas ausentes caem no próprio texto).
 export const CATALOG = {
   en: {
+  "Entrega em até 1 dia": "Due within 1 day",
+  "Entrega em até 4 dias": "Due within 4 days",
+  "Entrega em mais de 4 dias": "Due in more than 4 days",
   "Reuniões — gravação em andamento": "Meetings — recording in progress",
   "Entrega": "Due",
   "Horário de entrega (opcional)": "Due time (optional)",

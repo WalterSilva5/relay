@@ -9,6 +9,14 @@ const HEIGHTS = {
   lg: 'h-control-lg',
 }
 
+// Tons semânticos opcionais (ex.: input de entrega por proximidade da data).
+// Quando informado, o tom substitui as cores padrão de borda/fundo/texto.
+const TONES = {
+  danger: 'border-danger bg-danger-soft/50 text-danger hover:border-danger focus-visible:border-danger focus-visible:ring-danger/25',
+  warning: 'border-warning bg-warning-soft/50 text-warning hover:border-warning focus-visible:border-warning focus-visible:ring-warning/25',
+  info: 'border-info bg-info-soft/50 text-info hover:border-info focus-visible:border-info focus-visible:ring-info/25',
+}
+
 /**
  * Campo de texto de uma linha. Herda rótulo/erro do `Field` quando usado
  * dentro dele; `leadingIcon` e `trailing` são posicionados sobre o campo.
@@ -16,6 +24,7 @@ const HEIGHTS = {
 export const Input = forwardRef(function Input(
   {
     invalid,
+    tone,
     leadingIcon,
     trailing,
     size = 'md',
@@ -29,6 +38,7 @@ export const Input = forwardRef(function Input(
 ) {
   const field = useField()
   const isInvalid = invalid ?? field?.invalid ?? false
+  const toneClass = TONES[tone] || null
   const inputId = id ?? field?.id
   const { widths, rest } = splitWidthClasses(className)
 
@@ -43,18 +53,22 @@ export const Input = forwardRef(function Input(
       aria-describedby={props['aria-describedby'] ?? field?.describedBy}
       aria-required={props['aria-required'] ?? (field?.required || undefined)}
       className={clsx(
-        'w-full rounded-md border bg-surface text-base text-fg shadow-xs transition-colors',
+        'w-full rounded-md border text-base shadow-xs transition-colors',
         'placeholder:text-fg-subtle',
-        'hover:border-border-strong',
-        'focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/25',
+        'focus-visible:outline-none focus-visible:ring-2',
         'disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-fg-subtle disabled:opacity-60',
+        toneClass
+          ? toneClass
+          : clsx(
+              'bg-surface text-fg hover:border-border-strong focus-visible:border-accent focus-visible:ring-accent/25',
+              isInvalid
+                ? 'border-danger focus-visible:border-danger focus-visible:ring-danger/25'
+                : 'border-border',
+            ),
         HEIGHTS[size] || HEIGHTS.md,
         'px-3',
         leadingIcon && 'pl-8',
         trailing && 'pr-8',
-        isInvalid
-          ? 'border-danger focus-visible:border-danger focus-visible:ring-danger/25'
-          : 'border-border',
         rest,
       )}
     />

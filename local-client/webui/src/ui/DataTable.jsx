@@ -54,6 +54,7 @@ export function DataTable({
   dense = false,
   sort,
   onSortChange,
+  rowClassName,
   className,
   caption,
 }) {
@@ -157,6 +158,7 @@ export function DataTable({
                       className={clsx(
                         'border-b border-border last:border-b-0',
                         clickable && 'cursor-pointer hover:bg-surface-2',
+                        typeof rowClassName === 'function' ? rowClassName(row, index) : rowClassName,
                       )}
                     >
                       {columns.map((column) => (
