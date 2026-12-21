@@ -44,6 +44,13 @@
   --color-violet: #7c3aed;
   --color-teal: #0f766e;
 
+  /* ---- notificações flutuantes (superfície própria, distinta do app) ---- */
+  --color-notify: #10233b;
+  --color-notify-2: #193557;
+  --color-notify-border: #2f5f8f;
+  --color-notify-fg: #f8fafc;
+  --color-notify-muted: #b9cde3;
+
   /* ---- tipografia (escala fechada) ---- */
   --text-xs: 11px;
   --text-xs--line-height: 16px;
@@ -117,6 +124,13 @@
   --color-info-soft: #0b2335;
   --color-violet: #a78bfa;
   --color-teal: #2dd4bf;
+
+  /* notificações no escuro: azul-índigo próprio, separado de surface/elevated */
+  --color-notify: #171a3a;
+  --color-notify-2: #242a56;
+  --color-notify-border: #4f5fb8;
+  --color-notify-fg: #f4f6ff;
+  --color-notify-muted: #b4bce4;
 
   --shadow-xs: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-sm: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 10px 28px rgb(0 0 0 / 0.22);
