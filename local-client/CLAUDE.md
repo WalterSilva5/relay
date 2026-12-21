@@ -192,6 +192,22 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - `relay/today_reminders.py`: thread que envia `notify-send` uma vez por TODO no horário (`todos.reminded_at`); o aviso no app é o `PendingTodosReminder` existente (Feito / Adiar 10min / Ver).
 - UI: diálogo `TodayBriefingDialog` no Board (primeira abertura do dia por projeto). A visão `Para Hoje` (adicionar, horário, concluir, trazer pendências) é a aba **Para Hoje** dentro de `/todos`; `/para-hoje` redireciona para `/todos?tab=hoje`.
 
+### Sincronização na rede (maestro entre computadores)
+
+- `relay/lan_sync.py` + `relay/sync_server.py`: espelho do **workspace ativo** entre PCs na mesma rede, bidirecional (qualquer um puxa/envia de/para qualquer um). Snapshot = `maestro.db` consistente (backup SQLite) + `settings.json`/estado do workspace; exclui `ai.json`, `recordings/`, `exports/`, `sync_state.json`.
+- **Backup automático** `.zip` em `~/.relay/sync-backups/` antes de aplicar (local no pull; no remoto no push). **Espelho, não merge**: substitui o workspace destino pelo snapshot (edições simultâneas não são mescladas).
+- **Senha obrigatória** por computador que fornece/recebe sync: `~/.relay/sync.json` (chmod 600) guarda salt + chave PBKDF2 (nunca a senha). Requisições assinadas com HMAC-SHA256 + timestamp (5 min) + nonce; sem senha os endpoints `/sync/*` retornam 403.
+- **Servidor de sync** separado em `0.0.0.0:9779` (só `/sync/info`, `/sync/snapshot`, `/sync/apply`; API local continua em 127.0.0.1:9777), iniciado por `lan_sync.start_sync_services()` nos entrypoints.
+- **Descoberta UDP** (broadcast porta 45879): beacons anunciam nome, IP, porta, workspace ativo, `hasPassword`, `updatedAt`; peers expiram em 30s. `updatedAt` = mtime mais recente dos arquivos sincronizados.
+- API local: `GET /api/sync/status`, `GET /api/sync/peers`, `PUT/DELETE /api/sync/password`, `POST /api/sync/pull`, `POST /api/sync/push`. UI: Configurações → **Sincronização na rede** (`SyncCard.jsx`, com confirmação antes de substituir e senha digitada por peer).
+
+### Lembretes por horário (focados nos TODOs)
+
+- `relay/reminders.py`: lembretes diários configuráveis por workspace (`settings.json` → `reminders`), padrões 09:00 (planejar o dia), 12:00 (pausa/almoço + registrar a manhã) e 17:00 (finalização do dia + planejar amanhã). Janela de 2h após o horário; notificação do sistema (`notify-send`) uma vez por dia por lembrete, com resumo dos TODOs abertos/vencidos e próximo item (`RTD-XXXXXX`).
+- Estado diário em `<workspace>/reminders_state.json` (`notified`, `dismissed`). Thread no sidecar/N: `reminders.start_scheduler()`.
+- API: `GET/PUT /api/settings/reminders`, `GET /api/reminders/due` (lembretes ativos + resumo dos TODOs), `POST /api/reminders/{id}/dismiss`.
+- UI: Configurações → "Lembretes por horário" (editar horário/título/mensagem, ativar, remover, adicionar); card `ScheduledReminders` no canto (junto do `PendingTodosReminder`) com contagem/lista de TODOs e botão "Abrir TODOs".
+
 ### Uso de IA e rotina agendada
 
 - `relay/ai/usage.py`: telemetria local em `ai_usage` (feature, modelo, tokens de entrada/saída, duração, hora local). `invoke_text/json/vision` registram sozinhos; o provedor Claude Code devolve `usage` do CLI.

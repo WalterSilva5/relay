@@ -4,12 +4,14 @@ import {
   createBackup, listBackups, backupDownloadUrl,
   testAiConnection, listAiModels, verifyAiModel,
   getAiUsage, getDailyRoutine, saveDailyRoutine, runDailyRoutine,
+  getRemindersSettings, saveRemindersSettings,
 } from '../api'
 import { getTheme, applyTheme, getEffectiveTheme, getAutoConfig, setAutoConfig, syncAutoTheme } from '../theme'
 import { t, tf } from '../i18n'
 import Icon from '../components/Icon'
+import SyncCard from '../components/SyncCard.jsx'
 import {
-  Badge, Button, Card, CardHeader, Dialog, Field, Input, PageHeader,
+  Badge, Button, Card, CardHeader, Checkbox, Dialog, Field, Input, PageHeader,
   Progress, SectionTitle, SegmentedControl, Select, Skeleton, Switch, useToast,
 } from '../ui'
 
@@ -34,6 +36,9 @@ export default function Configuracoes() {
   const [uso, setUso] = useState(null)
   const [salvandoRotina, setSalvandoRotina] = useState(false)
   const [rodandoAcao, setRodandoAcao] = useState('')
+  // Lembretes por horário (focados nos TODOs)
+  const [lembretes, setLembretes] = useState(null)
+  const [salvandoLembretes, setSalvandoLembretes] = useState(false)
 
   useEffect(() => {
     // Acompanha trocas do SO quando a preferência é "sistema".
@@ -99,8 +104,48 @@ export default function Configuracoes() {
 
   useEffect(() => {
     getDailyRoutine().then(setRotina).catch(() => {})
+    getRemindersSettings().then(setLembretes).catch(() => {})
     carregarUso()
   }, [])
+
+  const mudarLembrete = (indice, patch) =>
+    setLembretes((atual) => atual ? {
+      ...atual,
+      items: (atual.items || []).map((it, i) => (i === indice ? { ...it, ...patch } : it)),
+    } : atual)
+
+  const adicionarLembrete = () =>
+    setLembretes((atual) => {
+      const items = atual?.items || []
+      const proximaHora = ['12:00', '17:00', '09:00'].find((h) => !items.some((i) => i.time === h)) || '10:00'
+      return {
+        ...(atual || { enabled: true }),
+        items: [...items, {
+          id: '', time: proximaHora, title: t('Novo lembrete'),
+          message: t('Revisar os TODOs do dia.'), enabled: true,
+        }],
+      }
+    })
+
+  const removerLembrete = (indice) =>
+    setLembretes((atual) => atual ? {
+      ...atual,
+      items: (atual.items || []).filter((_, i) => i !== indice),
+    } : atual)
+
+  const salvarLembretes = async () => {
+    if (!lembretes) return
+    setSalvandoLembretes(true)
+    try {
+      const d = await saveRemindersSettings(lembretes)
+      setLembretes(d)
+      toast?.({ title: t('Lembretes salvos.'), tone: 'success' })
+    } catch (e) {
+      setError(String(e.response?.data?.detail || e.message || e))
+    } finally {
+      setSalvandoLembretes(false)
+    }
+  }
 
   const mudarRotina = (patch) => setRotina((atual) => atual ? {
     ...atual,
@@ -451,6 +496,78 @@ export default function Configuracoes() {
           </div>
         )}
       </Card>
+
+      <Card>
+        <CardHeader
+          title={t('Lembretes por horário')}
+          description={t('Avisa nos horários definidos, com o resumo dos TODOs abertos. Ex.: almoço, finalização do dia.')}
+        />
+        {!lembretes ? (
+          <Skeleton w="w-2/3" h="h-9" />
+        ) : (
+          <div className="mt-3 space-y-3">
+            <Switch
+              label={t('Lembretes por horário ativos')}
+              checked={lembretes.enabled !== false}
+              onCheckedChange={(v) => setLembretes({ ...lembretes, enabled: v })}
+            />
+            <div className="space-y-2">
+              {(lembretes.items || []).map((item, i) => (
+                <div key={i} className="flex flex-wrap items-end gap-2 rounded-md border border-border p-2">
+                  <div className="w-28">
+                    <Field label={t('Horário')}>
+                      <Input
+                        type="time"
+                        value={item.time}
+                        onChange={(e) => mudarLembrete(i, { time: e.target.value })}
+                      />
+                    </Field>
+                  </div>
+                  <div className="w-44">
+                    <Field label={t('Título')}>
+                      <Input
+                        value={item.title}
+                        onChange={(e) => mudarLembrete(i, { title: e.target.value })}
+                      />
+                    </Field>
+                  </div>
+                  <div className="min-w-56 flex-1">
+                    <Field label={t('Mensagem')}>
+                      <Input
+                        value={item.message}
+                        onChange={(e) => mudarLembrete(i, { message: e.target.value })}
+                      />
+                    </Field>
+                  </div>
+                  <div className="pb-1.5">
+                    <Checkbox
+                      label={t('Ativo')}
+                      checked={item.enabled !== false}
+                      onCheckedChange={(v) => mudarLembrete(i, { enabled: !!v })}
+                    />
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => removerLembrete(i)}>
+                    {t('Remover')}
+                  </Button>
+                </div>
+              ))}
+              {(lembretes.items || []).length === 0 && (
+                <p className="text-sm text-fg-muted">{t('Nenhum lembrete por horário configurado.')}</p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={salvarLembretes} loading={salvandoLembretes} disabled={salvandoLembretes}>
+                {t('Salvar lembretes')}
+              </Button>
+              <Button variant="secondary" onClick={adicionarLembrete}>
+                {t('Adicionar lembrete')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <SyncCard />
 
       <Card>
         <CardHeader

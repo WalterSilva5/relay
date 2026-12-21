@@ -26,6 +26,7 @@ import UmAUm from './pages/UmAUm.jsx'
 import Calendario from './pages/Calendario.jsx'
 import { getActiveProjectId } from './components/ProjectSelector.jsx'
 import PendingTodosReminder from './components/PendingTodosReminder.jsx'
+import ScheduledReminders from './components/ScheduledReminders.jsx'
 import CoachTip from './components/CoachTip.jsx'
 import DayClosingDialog from './components/DayClosingDialog.jsx'
 import { getPendingTodos, getProjects, getWorkspaces } from './api'
@@ -91,8 +92,11 @@ export default function App() {
           <Route path="/calendario" element={<Calendario />} />
           <Route path="*" element={<div className="text-base text-fg-muted">{t('Página não encontrada')}</div>} />
         </Routes>
-        <PendingTodosReminder />
-        <CoachTip />
+        <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex w-80 max-w-[calc(100vw_-_2rem)] flex-col gap-2">
+          <CoachTip />
+          <PendingTodosReminder />
+          <ScheduledReminders />
+        </div>
         <DayClosingDialog />
       </AppShell>
     </ToastProvider>

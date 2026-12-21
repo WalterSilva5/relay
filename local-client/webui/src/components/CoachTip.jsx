@@ -61,7 +61,7 @@ export default function CoachTip() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 right-4 z-40 flex w-80 max-w-[calc(100vw_-_2rem)] flex-col gap-2.5 rounded-lg border border-accent/30 bg-elevated p-3 shadow-lg"
+      className="pointer-events-auto flex w-full flex-col gap-2.5 rounded-lg border border-accent/30 bg-elevated p-3 shadow-lg"
     >
       <div className="flex items-center gap-2">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">
@@ -83,7 +83,20 @@ export default function CoachTip() {
         </Button>
       </div>
       <p className="text-sm leading-relaxed text-fg-muted">{tip.tip}</p>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        <Button variant="ghost" size="sm" onClick={() => setDismissed(true)}>
+          {t('Dispensar')}
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            setDismissed(true)
+            navigate('/todos?tab=hoje')
+          }}
+        >
+          {t('Abrir TODOs')}
+        </Button>
         <Button
           variant="secondary"
           size="sm"

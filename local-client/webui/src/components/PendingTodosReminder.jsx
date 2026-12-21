@@ -51,14 +51,14 @@ export default function PendingTodosReminder() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 right-4 z-40 flex w-80 max-w-[calc(100vw_-_2rem)] flex-col gap-2 rounded-lg border border-warning/40 bg-elevated p-3 shadow-lg"
+      className="pointer-events-auto flex w-full flex-col gap-2 rounded-lg border border-warning/40 bg-elevated p-3 shadow-lg"
     >
       <div className="flex items-center gap-2">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-warning-soft text-warning">
           <Icon name="calendar" size={15} />
         </span>
         <span className="min-w-0 flex-1 text-sm font-semibold text-fg">
-          {tf('{n} tarefa(s) pendente(s)', { n: pending.count })}
+          {tf('{n} TODO(s) para agora', { n: pending.count })}
         </span>
         <Button
           variant="ghost"
@@ -74,12 +74,18 @@ export default function PendingTodosReminder() {
       <div className="flex min-w-0 flex-col gap-1">
         {(pending.items || []).slice(0, 3).map((item) => (
           <div key={item.id} className="flex items-center gap-1.5 rounded border border-border bg-surface px-2 py-1">
-            <span className="min-w-0 flex-1 truncate text-xs text-fg">{item.text}</span>
+            {item.code && <span className="shrink-0 font-mono text-xs text-fg-subtle">{item.code}</span>}
+            <span className="min-w-0 flex-1 truncate text-xs text-fg">
+              {item.priorityNum ? `#${item.priorityNum} ` : ''}{item.text}
+            </span>
             <Button variant="ghost" size="sm" onClick={() => feito(item)}>{t('Feito')}</Button>
           </div>
         ))}
       </div>
-      <div className="flex items-center justify-end gap-1.5">
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        <Button variant="ghost" size="sm" onClick={() => setDismissed(true)}>
+          {t('Dispensar')}
+        </Button>
         <Button variant="secondary" size="sm" onClick={snoozeAll}>
           {t('Adiar 10min')}
         </Button>

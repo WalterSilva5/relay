@@ -46,6 +46,18 @@ def main():
         start_today_reminders()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from relay.reminders import start_scheduler as start_reminders
+
+        start_reminders()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from relay.lan_sync import start_sync_services
+
+        start_sync_services()
+    except Exception:  # noqa: BLE001
+        pass
 
     import uvicorn
 

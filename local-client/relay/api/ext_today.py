@@ -51,6 +51,11 @@ class SnoozeBody(BaseModel):
     minutes: int = 10
 
 
+class RemindersConfigBody(BaseModel):
+    enabled: Optional[bool] = True
+    items: list[dict] = []
+
+
 def _validar_dia(valor: str | None) -> str:
     bruto = (valor or "").strip() or today_mod.hoje_iso()
     try:
@@ -201,3 +206,48 @@ def today_item_snooze(item_ref: str, body: SnoozeBody | None = None,
 def today_due(s: Session = Depends(db)):
     """TODOs cujo horário já chegou e não foram feitos."""
     return {"items": today_mod.due_items(s)}
+
+
+# ---------------------------------------------------------------------------
+# Lembretes por horário (focados nos TODOs)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/api/settings/reminders")
+def get_reminders_cfg():
+    """Configuração dos lembretes por horário do workspace ativo."""
+    from relay.reminders import get_config
+
+    return get_config()
+
+
+@router.put("/api/settings/reminders")
+def put_reminders_cfg(body: RemindersConfigBody):
+    """Substitui a lista de lembretes por horário (horários HH:MM)."""
+    from relay.reminders import _time_valido, set_config
+
+    itens = []
+    for i, item in enumerate(body.items or []):
+        if not isinstance(item, dict):
+            raise HTTPException(400, "Cada lembrete deve ser um objeto")
+        if not _time_valido(item.get("time")):
+            raise HTTPException(400, f"Horário inválido no lembrete {i + 1} (use HH:MM)")
+        itens.append(item)
+    return set_config({"enabled": True if body.enabled is None else bool(body.enabled),
+                       "items": itens})
+
+
+@router.get("/api/reminders/due")
+def reminders_due():
+    """Lembretes ativos agora + resumo dos TODOs de hoje/atrasados."""
+    from relay.reminders import due
+
+    return due()
+
+
+@router.post("/api/reminders/{reminder_id}/dismiss")
+def reminders_dismiss(reminder_id: str):
+    """Dispensa um lembrete pelo resto do dia."""
+    from relay.reminders import dismiss
+
+    return dismiss(reminder_id)

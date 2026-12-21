@@ -484,6 +484,24 @@ def set_daily_routine_settings(enabled: bool | None = None,
     return novo
 
 
+def get_reminders_settings(ws_id: str | None = None) -> dict:
+    """Lembretes por horário do workspace (padrões quando ainda não salvos)."""
+    from relay.reminders import normalizar_config
+
+    salvo = _load_workspace_settings(ws_id).get("reminders")
+    return normalizar_config(salvo)
+
+
+def set_reminders_settings(cfg: dict, ws_id: str | None = None) -> dict:
+    from relay.reminders import normalizar_config
+
+    novo = normalizar_config(cfg)
+    dados = _load_workspace_settings(ws_id)
+    dados["reminders"] = novo
+    _save_workspace_settings(dados, ws_id)
+    return novo
+
+
 def delete_workspace(ws_id: str) -> bool:
     cfg = load_config()
     ws_list = cfg.get("workspaces", [])

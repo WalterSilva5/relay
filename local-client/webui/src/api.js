@@ -401,6 +401,20 @@ export const saveDailyRoutine = (body) =>
 export const runDailyRoutine = (action) =>
   api.post('/daily-routine/run', { action }).then((r) => r.data)
 // Encerramento do dia (lembretes após as 18h)
+// Sincronização na rede (maestro / workspace ativo)
+export const getSyncStatus = () => api.get('/sync/status').then((r) => r.data)
+export const getSyncPeers = () => api.get('/sync/peers').then((r) => r.data)
+export const setSyncPassword = (password) => api.put('/sync/password', { password }).then((r) => r.data)
+export const clearSyncPassword = () => api.delete('/sync/password').then((r) => r.data)
+export const pullSync = (body) => api.post('/sync/pull', body).then((r) => r.data)
+export const pushSync = (body) => api.post('/sync/push', body).then((r) => r.data)
+
+// Lembretes por horário (focados nos TODOs)
+export const getRemindersSettings = () => api.get('/settings/reminders').then((r) => r.data)
+export const saveRemindersSettings = (body) => api.put('/settings/reminders', body).then((r) => r.data)
+export const getDueReminders = () => api.get('/reminders/due').then((r) => r.data)
+export const dismissReminder = (id) => api.post(`/reminders/${encodeURIComponent(id)}/dismiss`).then((r) => r.data)
+
 // Para Hoje: briefing de abertura do dia, itens e lembretes
 export const getTodayBriefing = (projectId, force = false) =>
   api.get('/today/briefing', { params: { projectId, ...(force ? { force: 'true' } : {}) } }).then((r) => r.data)

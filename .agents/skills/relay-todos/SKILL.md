@@ -79,6 +79,17 @@ curl -s -X DELETE "http://127.0.0.1:9777/api/today/items/RTD-4821QK"
 - Se o remoto falhar/timeout/sem `az`, `remote.ok=false` e o briefing continua com dados locais.
 - `/api/today/items/{code}` e `/api/todos/{code}` apontam para o mesmo TODO (aceitam `code` ou `id` numerico); nao existe mais tabela separada `today_items`.
 
+## Lembretes por horário (focados nos TODOs)
+
+```bash
+curl -s http://127.0.0.1:9777/api/settings/reminders
+curl -s -X PUT http://127.0.0.1:9777/api/settings/reminders -H 'Content-Type: application/json' -d '{"enabled":true,"items":[{"id":"almoco","time":"12:00","title":"Pausa para o almoço","message":"Registre a manhã e veja os TODOs da tarde.","enabled":true}]}'
+curl -s http://127.0.0.1:9777/api/reminders/due       # lembretes ativos agora + resumo dos TODOs
+curl -s -X POST http://127.0.0.1:9777/api/reminders/almoco/dismiss
+```
+
+- Padrões: 09:00 planejar o dia, 12:00 almoço/registrar a manhã, 17:00 finalização do dia/planejar amanhã. O lembrete vale por até 2h depois do horário e a notificação do sistema inclui "TODOs abertos hoje", vencidos e o próximo item (`RTD-XXXXXX`).
+
 ## Nota do dia e fechamento
 
 - A nota global do dia continua em `GET/PUT/PATCH /api/daily/{date}` e aparece na aba **Nota do dia** dentro de `/todos` (com relatorio e atividade do dia). A tela antiga "Meu Dia" nao existe mais.

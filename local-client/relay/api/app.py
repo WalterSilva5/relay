@@ -129,6 +129,7 @@ _ROTAS_SENSIVEIS = (
     "/api/daily-routine",
     "/api/day-closing",
     "/api/daily-startup",
+    "/api/sync",
 )
 
 _HOSTS_LOOPBACK = {"localhost", "127.0.0.1", "::1", "[::1]", "testserver"}
@@ -7540,6 +7541,7 @@ from relay.api import ext_board as _ext_board
 from relay.api import ext_english as _ext_english
 from relay.api import ext_flows as _ext_flows
 from relay.api import ext_insights as _ext_insights
+from relay.api import ext_sync as _ext_sync
 from relay.api import ext_misc as _ext_misc
 from relay.api import ext_one_on_one as _ext_one_on_one
 from relay.api import ext_today as _ext_today
@@ -7553,6 +7555,7 @@ app.include_router(_ext_misc.router)
 app.include_router(_ext_one_on_one.router)
 app.include_router(_ext_today.router)
 app.include_router(_ext_techlinks.router)
+app.include_router(_ext_sync.router)
 
 
 @app.get("/api/search")
