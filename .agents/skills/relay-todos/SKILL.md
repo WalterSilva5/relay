@@ -10,7 +10,7 @@ A tela `/todos` tem tres abas: **TODOs**, **Para Hoje** e **Nota do dia** (a ant
 ## Modelo do TODO (fonte unica)
 
 - `id` (numerico interno) e `code` publico no formato `RTD-1234XY` (4 digitos + 2 letras, unico, exibido na tela); use o `code` para ajustar itens pela API.
-- `text`, `done`, `priorityNum` (inteiro >= 1, 1 = mais alta; **varios itens podem ter o mesmo numero**)
+- `text`, `details` (texto livre: contexto, criterios, links, proximos passos; exibido na UI e editavel por `details`), `done`, `priorityNum` (inteiro >= 1, 1 = mais alta; **varios itens podem ter o mesmo numero**)
 - `dueAt` (ISO local, "horario de entrega"), `recurrence` (`NONE|DAILY|WEEKLY|MONTHLY`)
 - `projectId`, `tags` (ex.: `para-hoje`), `notes` (`origem=<board|todo|ontem|manual|pr>[;semhora=1]`)
 - `snoozedUntil`, `createdAt`, `completedAt`
@@ -29,7 +29,7 @@ curl -s "http://127.0.0.1:9777/api/todos/summary"     # contagem/urgencia
 curl -s "http://127.0.0.1:9777/api/todos/unassigned"  # sem projeto
 
 # criar (priorityNum opcional; vazio = proximo; o mesmo numero pode repetir)
-curl -s -X POST "http://127.0.0.1:9777/api/todos" -H 'Content-Type: application/json' -d '{"text":"Revisar PR 123","priorityNum":1,"dueAt":"2026-12-21T14:00:00","tags":"para-hoje","notes":"origem=manual"}'
+curl -s -X POST "http://127.0.0.1:9777/api/todos" -H 'Content-Type: application/json' -d '{"text":"Revisar PR 123","details":"Conferir o diff e anexar evidencia","priorityNum":1,"dueAt":"2026-12-21T14:00:00","tags":"para-hoje","notes":"origem=manual"}'
 
 # buscar um TODO pelo codigo publico (ou id numerico)
 curl -s "http://127.0.0.1:9777/api/todos/RTD-4821QK"

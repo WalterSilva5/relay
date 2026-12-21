@@ -477,6 +477,7 @@ def criar_itens(session, itens: list[dict], *, dia: str | None = None,
         usados.add(codigo_todo)
         t = Todo(
             text=texto[:500],
+            details=str(item.get("details") or "").strip()[:8000] or None,
             code=codigo_todo,
             sort_order=base + i,
             due_at=due,
@@ -503,6 +504,7 @@ def item_dict(t) -> dict:
         "date": t.due_at.date().isoformat() if t.due_at else "",
         "time": _hora_do_todo(t),
         "text": t.text,
+        "details": t.details or "",
         "priorityNum": todo_priority_num(t),
         "done": bool(t.done),
         "doneAt": t.completed_at.isoformat() if t.completed_at else None,

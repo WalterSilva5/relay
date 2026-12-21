@@ -2,6 +2,11 @@
 // Idioma-fonte é o português (entradas ausentes caem no próprio texto).
 export const CATALOG = {
   en: {
+  "Detalhes": "Details",
+  "Detalhes — {codigo}": "Details — {codigo}",
+  "Salvar detalhes": "Save details",
+  "Reabrir": "Reopen",
+  "Contexto, critérios, links, próximos passos…": "Context, criteria, links, next steps…",
   "Prioridades: {lista}": "Priorities: {lista}",
   "{com} com horário · {sem} sem horário": "{com} with time · {sem} without time",
   "{n} pendência(s) de dias anteriores": "{n} pending item(s) from previous days",

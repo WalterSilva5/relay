@@ -768,6 +768,7 @@ class Todo(Base):
     id = Column(Integer, primary_key=True)
     code = Column(String(20), unique=True, index=True)  # código público (ex.: RTD-4821QK)
     text = Column(String(500), nullable=False)
+    details = Column(Text)                  # detalhes livres do TODO (contexto, critérios, links)
     done = Column(Boolean, default=False, nullable=False)
     sort_order = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -1050,6 +1051,8 @@ def _run_light_migrations(engine):
             tadds.append("ALTER TABLE todos ADD COLUMN priority_num INTEGER")
         if "code" not in tcols:
             tadds.append("ALTER TABLE todos ADD COLUMN code VARCHAR(20)")
+        if "details" not in tcols:
+            tadds.append("ALTER TABLE todos ADD COLUMN details TEXT")
         if tadds:
             with engine.begin() as conn:
                 for stmt in tadds:

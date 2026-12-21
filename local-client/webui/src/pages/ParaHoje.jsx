@@ -5,6 +5,7 @@ import {
 import { t, tf } from '../i18n'
 import Icon from '../components/Icon.jsx'
 import PriorityInput from '../components/PriorityInput.jsx'
+import TodoDetailsDialog from '../components/TodoDetailsDialog.jsx'
 import { priorityBorderClass, priorityCardClass } from '../todoVisual.js'
 import {
   Badge, Button, Card, CardHeader, Checkbox, EmptyState, Input, PageHeader, Skeleton, Spinner, useToast,
@@ -22,6 +23,7 @@ function hojeHora() {
 
 export default function ParaHoje({ embedded = false, onChange = null }) {
   const [dados, setDados] = useState(null)
+  const [detalhesItem, setDetalhesItem] = useState(null)
   const [carregando, setCarregando] = useState(true)
   const [texto, setTexto] = useState('')
   const [hora, setHora] = useState('')
@@ -94,6 +96,12 @@ export default function ParaHoje({ embedded = false, onChange = null }) {
     }
   }
 
+  const salvarDetalhes = async (texto) => {
+    if (!detalhesItem) return
+    await updateTodayItem(detalhesItem.id, { details: texto })
+    load()
+  }
+
   const trazer = async (item) => {
     try {
       await updateTodayItem(item.id, { date: dados.date })
@@ -142,6 +150,14 @@ export default function ParaHoje({ embedded = false, onChange = null }) {
           {item.taskCode && <span className="mr-1 font-semibold">{item.taskCode}</span>}
           {item.text}
         </span>
+        {item.details && (
+          <p
+            className="w-full break-words pl-7 text-xs text-fg-muted"
+            title={item.details}
+          >
+            {item.details}
+          </p>
+        )}
         {item.source === 'manual' ? null : (
           <Badge variant="neutral" size="sm">
             {item.source === 'todo' ? 'TODO' : item.source === 'ontem' ? t('ontem') : item.source === 'pr' ? 'PR' : 'board'}
@@ -149,10 +165,18 @@ export default function ParaHoje({ embedded = false, onChange = null }) {
         )}
         {atrasado && <Badge variant="warning" size="sm">{t('agora')}</Badge>}
         <Button
-          variant="ghost"
+          variant="secondary"
+          size="sm"
+          onClick={() => setDetalhesItem(item)}
+          title={t('Detalhes')}
+        >
+          <Icon name="edit" size={13} />
+          {t('Detalhes')}
+        </Button>
+        <Button
+          variant="danger"
           size="sm"
           iconOnly
-          className="text-danger"
           aria-label={t('Remover item')}
           title={t('Remover item')}
           onClick={() => remover(item)}
@@ -275,6 +299,13 @@ export default function ParaHoje({ embedded = false, onChange = null }) {
           </div>
         )}
       </Card>
+
+      <TodoDetailsDialog
+        open={Boolean(detalhesItem)}
+        onOpenChange={(v) => { if (!v) setDetalhesItem(null) }}
+        todo={detalhesItem}
+        onSave={salvarDetalhes}
+      />
     </div>
   )
 }

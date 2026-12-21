@@ -9,6 +9,7 @@ import { isoLocal } from '../dateutil.js'
 import Icon from '../components/Icon'
 import ParaHoje from './ParaHoje.jsx'
 import PriorityInput from '../components/PriorityInput.jsx'
+import TodoDetailsDialog from '../components/TodoDetailsDialog.jsx'
 import { dueTone, priorityCardClass } from '../todoVisual.js'
 import {
   Button, Card, CardHeader, Checkbox, DataTable, EmptyState, Input, PageHeader,
@@ -233,6 +234,7 @@ export default function Todos() {
   const [tab, setTab] = useState(TABS.includes(tabInicial) ? tabInicial : 'todos')
   const [todos, setTodos] = useState([])
   const [hoje, setHoje] = useState(null)
+  const [detalhesTodo, setDetalhesTodo] = useState(null)
   const [text, setText] = useState('')
   const [priorityNum, setPriorityNum] = useState('')
   const [recurrence, setRecurrence] = useState('NONE')
@@ -305,6 +307,12 @@ export default function Todos() {
     }
   }
 
+  const salvarDetalhes = async (texto) => {
+    if (!detalhesTodo) return
+    await updateTodo(detalhesTodo.id, { details: texto })
+    load()
+  }
+
   const dir = sort.direction === 'desc' ? -1 : 1
   const dueTime = (td) => (td.dueAt ? new Date(td.dueAt).getTime() : null)
   const compareDue = (a, b, direction = 1) => {
@@ -371,9 +379,19 @@ export default function Todos() {
       key: 'text',
       header: t('Pendência'),
       render: (td) => (
-        <span className={td.done ? 'block min-w-40 text-fg-muted line-through' : 'block min-w-40 text-fg'}>
-          {td.text}
-        </span>
+        <div className="min-w-40 max-w-md">
+          <span className={td.done ? 'block break-words text-fg-muted line-through' : 'block break-words text-fg'}>
+            {td.text}
+          </span>
+          {td.details && (
+            <span
+              className="mt-0.5 line-clamp-2 block break-words text-xs text-fg-muted"
+              title={td.details}
+            >
+              {td.details}
+            </span>
+          )}
+        </div>
       ),
     },
     {
@@ -430,9 +448,26 @@ export default function Todos() {
       key: 'actions',
       header: <span className="sr-only">{t('Ações')}</span>,
       align: 'right',
-      width: 'w-20',
+      width: 'w-72',
       render: (td) => (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          <Button
+            variant={td.done ? 'secondary' : 'primary'}
+            size="sm"
+            onClick={() => onToggle(td)}
+          >
+            {!td.done && <Icon name="check" size={13} />}
+            {td.done ? t('Reabrir') : t('Concluir')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setDetalhesTodo(td)}
+            title={t('Detalhes')}
+          >
+            <Icon name="edit" size={13} />
+            {t('Detalhes')}
+          </Button>
           {td.dueAt && (
             <Button
               variant="ghost"
@@ -446,14 +481,14 @@ export default function Todos() {
             </Button>
           )}
           <Button
-            variant="ghost"
+            variant="danger"
             size="sm"
             iconOnly
             aria-label={t('Excluir')}
             title={t('Excluir')}
             onClick={() => onDelete(td.id)}
           >
-            <Icon name="close" size={14} className="text-danger" />
+            <Icon name="close" size={14} />
           </Button>
         </div>
       ),
@@ -614,6 +649,13 @@ export default function Todos() {
       {tab === 'hoje' && <ParaHoje embedded onChange={loadHoje} />}
 
       {tab === 'nota' && <NotaDoDia />}
+
+      <TodoDetailsDialog
+        open={Boolean(detalhesTodo)}
+        onOpenChange={(v) => { if (!v) setDetalhesTodo(null) }}
+        todo={detalhesTodo}
+        onSave={salvarDetalhes}
+      />
     </div>
   )
 }

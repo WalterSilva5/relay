@@ -69,6 +69,7 @@ def _todo_dict(t: Todo) -> dict:
         "id": t.id,
         "code": t.code or "",
         "text": t.text,
+        "details": t.details or "",
         "done": t.done,
         "sortOrder": t.sort_order,
         "priority": t.priority or "MEDIUM",

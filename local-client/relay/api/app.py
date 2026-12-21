@@ -4636,6 +4636,7 @@ def list_activity(
 
 class TodoCreate(BaseModel):
     text: str
+    details: Optional[str] = None
     dueAt: Optional[str] = None
     priority: Optional[str] = None
     priorityNum: Optional[int] = None
@@ -4647,6 +4648,7 @@ class TodoCreate(BaseModel):
 
 class TodoUpdate(BaseModel):
     text: Optional[str] = None
+    details: Optional[str] = None
     done: Optional[bool] = None
     dueAt: Optional[str] = None
     priority: Optional[str] = None
@@ -4680,6 +4682,7 @@ def _todo_dict(t: Todo) -> dict:
         "id": t.id,
         "code": t.code or "",
         "text": t.text,
+        "details": t.details or "",
         "done": t.done,
         "sortOrder": t.sort_order,
         "priority": t.priority or "MEDIUM",
@@ -4715,7 +4718,7 @@ def list_todos(
         like = f"%{q.strip()}%"
         query = query.filter(
             (Todo.text.ilike(like)) | (Todo.notes.ilike(like))
-            | (Todo.tags.ilike(like)) | (Todo.code.ilike(like))
+            | (Todo.details.ilike(like)) | (Todo.tags.ilike(like)) | (Todo.code.ilike(like))
         )
     todos = query.order_by(
         Todo.done, Todo.priority_num.is_(None), Todo.priority_num, Todo.sort_order, Todo.id
@@ -4792,7 +4795,8 @@ def create_todo(body: TodoCreate, s: Session = Depends(db)):
         if body.priorityNum is not None else next_todo_priority_num(s)
     )
     t = Todo(
-        text=text, code=novo_codigo_todo(s), sort_order=s.query(Todo).count(),
+        text=text, details=((body.details or "").strip()[:8000] or None),
+        code=novo_codigo_todo(s), sort_order=s.query(Todo).count(),
         priority=body.priority or "MEDIUM", priority_num=pnum,
         notes=(body.notes or None),
         due_at=_parse_dt(body.dueAt), recurrence=(body.recurrence or "NONE").upper(),
@@ -4814,6 +4818,8 @@ def update_todo(todo_ref: str, body: TodoUpdate, s: Session = Depends(db)):
     data = body.model_dump(exclude_unset=True)
     if body.text is not None:
         t.text = body.text.strip()
+    if "details" in data:
+        t.details = ((body.details or "").strip()[:8000] or None)
     if "recurrence" in data:
         t.recurrence = (body.recurrence or "NONE").upper()
     if body.done is not None:

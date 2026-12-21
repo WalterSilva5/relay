@@ -38,6 +38,7 @@ class PlanBody(BaseModel):
 
 class ItemBody(BaseModel):
     text: Optional[str] = None
+    details: Optional[str] = None
     time: Optional[str] = None
     date: Optional[str] = None
     projectId: Optional[int] = None
@@ -117,6 +118,7 @@ def today_item_create(body: ItemBody, s: Session = Depends(db)):
         raise HTTPException(400, "text é obrigatório")
     itens = today_mod.criar_itens(s, [{
         "text": texto,
+        "details": body.details or "",
         "time": body.time or "",
         "source": body.source or "manual",
         "projectId": body.projectId,
@@ -134,6 +136,8 @@ def today_item_update(item_ref: str, body: ItemBody, s: Session = Depends(db)):
         if not texto:
             raise HTTPException(400, "text não pode ser vazio")
         it.text = texto[:500]
+    if body.details is not None:
+        it.details = body.details.strip()[:8000] or None
     mudou_horario = False
     if body.date is not None:
         dia = _validar_dia(body.date)
