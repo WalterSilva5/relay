@@ -294,7 +294,6 @@ class Task(Base):
     acceptance = Column(Text)
     type = Column(String(20), default="FEATURE")
     priority = Column(String(10), default="MEDIUM")
-    priority_num = Column(Integer)           # numeração de prioridade (1 = mais alta; empate permitido)
     estimate_md = Column(Float)
     parent_id = Column(Integer, ForeignKey("tasks.id"))
     sprint_id = Column(Integer, ForeignKey("sprints.id", ondelete="SET NULL"))

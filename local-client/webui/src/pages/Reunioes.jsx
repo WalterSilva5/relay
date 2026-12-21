@@ -210,6 +210,7 @@ export default function Reunioes() {
         contextMode: personId ? 'one_on_one' : projectId ? 'project' : 'workshop',
       })
       setGravando(r)
+      window.dispatchEvent(new Event('relay:recording-changed'))
       toast?.({
         title: personId
           ? tf('Gravando 1:1 com {nome}.', { nome: r.personName || '' })
@@ -229,6 +230,7 @@ export default function Reunioes() {
     try {
       const r = await stopLiveRecording()
       setGravando(null)
+      window.dispatchEvent(new Event('relay:recording-changed'))
       await carregar()
       toast?.({
         title: tf('Gravação salva ({s}s). Analise para extrair os pontos.', { s: r.durationSec ?? '?' }),

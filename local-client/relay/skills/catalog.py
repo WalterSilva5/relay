@@ -153,7 +153,7 @@ Detalhes completos (nota do dia, fechamento, regras): skill **`relay-todos`**.
 FEATURE, BUG, TECH_DEBT, IMPROVEMENT, CHORE
 
 ## Prioridades
-LOW, MEDIUM, HIGH, URGENT
+Para cards/tasks: LOW, MEDIUM, HIGH, URGENT. Para TODOs, usar `priorityNum` inteiro >= 1 (1 = mais alta; empate permitido) — ver seção "TODOs e Para Hoje".
 
 ## Tipos de comentario
 COMMENT, CODE_REVIEW, COMMIT_REF, DEPLOY_LOG

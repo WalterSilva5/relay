@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import DayTimer from './DayTimer.jsx'
-import { getPendingTodos } from '../api'
+import { getLiveStatus, getPendingTodos } from '../api'
 import { t } from '../i18n'
 
 const GROUPS = [
@@ -81,12 +81,27 @@ function NavItem({ to, label, icon, rail, badge, onClick }) {
 
 export default function Sidebar({ rail, onToggleRail, onNavigate, children }) {
   const [pending, setPending] = useState(0)
+  const [gravando, setGravando] = useState(false)
 
   useEffect(() => {
     const poll = () => getPendingTodos().then((p) => setPending(p?.count || 0)).catch(() => {})
     poll()
     const id = setInterval(poll, 60000)
     return () => clearInterval(id)
+  }, [])
+
+  // Estado da gravação ao vivo: o item Reuniões só fica vermelho enquanto há
+  // reunião em andamento (inclusive se iniciada por atalho/tray).
+  useEffect(() => {
+    const atualizar = () =>
+      getLiveStatus().then((s) => setGravando(Boolean(s?.recording))).catch(() => {})
+    atualizar()
+    const id = setInterval(atualizar, 5000)
+    window.addEventListener('relay:recording-changed', atualizar)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener('relay:recording-changed', atualizar)
+    }
   }, [])
 
   return (
@@ -129,16 +144,23 @@ export default function Sidebar({ rail, onToggleRail, onNavigate, children }) {
         <NavLink
           to="/reunioes"
           onClick={onNavigate}
-          title={rail ? t('Reuniões') : t('Reuniões — gravar, transcrever e analisar')}
-          className={({ isActive }) =>
-            [
-              'group flex h-10 items-center gap-2.5 rounded-md bg-danger px-2.5 text-base font-bold text-danger-contrast shadow-[0_0_24px_rgba(239,68,68,0.5)] transition hover:brightness-110',
+          title={rail ? t('Reuniões') : gravando ? t('Reuniões — gravação em andamento') : t('Reuniões — gravar, transcrever e analisar')}
+          className={({ isActive }) => {
+            if (gravando) {
+              return [
+                'group flex h-10 items-center gap-2.5 rounded-md border border-danger bg-danger px-2.5 text-base font-bold text-danger-contrast shadow-[0_0_24px_rgba(239,68,68,0.5)] transition hover:brightness-110',
+                rail ? 'justify-center px-0' : '',
+                isActive ? 'ring-2 ring-white/70' : '',
+              ].join(' ')
+            }
+            return [
+              'group flex h-10 items-center gap-2.5 rounded-md border border-info bg-info-soft px-2.5 text-base font-bold text-info shadow-xs transition hover:border-info hover:bg-info-soft/80',
               rail ? 'justify-center px-0' : '',
-              isActive ? 'ring-2 ring-white/70' : '',
+              isActive ? 'ring-2 ring-info/30' : '',
             ].join(' ')
-          }
+          }}
         >
-          <span aria-hidden="true">
+          <span aria-hidden="true" className={gravando ? 'animate-pulse' : undefined}>
             <Icon name="mic" size={18} strokeWidth={2} />
           </span>
           {!rail && <span className="flex-1 truncate">{t('Reuniões')}</span>}

@@ -2,6 +2,7 @@
 // Idioma-fonte é o português (entradas ausentes caem no próprio texto).
 export const CATALOG = {
   en: {
+  "Reuniões — gravação em andamento": "Meetings — recording in progress",
   "Entrega": "Due",
   "Horário de entrega (opcional)": "Due time (optional)",
   "Prioridade (número)": "Priority (number)",
