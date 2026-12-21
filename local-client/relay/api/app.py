@@ -4637,6 +4637,7 @@ class TodoCreate(BaseModel):
     text: str
     dueAt: Optional[str] = None
     priority: Optional[str] = None
+    priorityNum: Optional[int] = None
     notes: Optional[str] = None
     recurrence: Optional[str] = None  # NONE | DAILY | WEEKLY | MONTHLY
     projectId: Optional[int] = None
@@ -4648,6 +4649,7 @@ class TodoUpdate(BaseModel):
     done: Optional[bool] = None
     dueAt: Optional[str] = None
     priority: Optional[str] = None
+    priorityNum: Optional[int] = None
     notes: Optional[str] = None
     recurrence: Optional[str] = None
     projectId: Optional[int] = None
@@ -4658,13 +4660,28 @@ class TodoSnooze(BaseModel):
     minutes: int = 10
 
 
+def _validar_priority_num(valor) -> int:
+    if valor is None:
+        raise HTTPException(400, "priorityNum é obrigatório")
+    try:
+        n = int(valor)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "priorityNum deve ser um número inteiro >= 1")
+    if n < 1:
+        raise HTTPException(400, "priorityNum deve ser um número inteiro >= 1")
+    return n
+
+
 def _todo_dict(t: Todo) -> dict:
+    from relay.db.models import todo_priority_num
+
     return {
         "id": t.id,
         "text": t.text,
         "done": t.done,
         "sortOrder": t.sort_order,
         "priority": t.priority or "MEDIUM",
+        "priorityNum": todo_priority_num(t),
         "notes": t.notes,
         "recurrence": t.recurrence or "NONE",
         "dueAt": t.due_at.isoformat() if t.due_at else None,
@@ -4695,7 +4712,9 @@ def list_todos(
     if q and q.strip():
         like = f"%{q.strip()}%"
         query = query.filter((Todo.text.ilike(like)) | (Todo.notes.ilike(like)) | (Todo.tags.ilike(like)))
-    todos = query.order_by(Todo.done, Todo.sort_order, Todo.id).all()
+    todos = query.order_by(
+        Todo.done, Todo.priority_num.is_(None), Todo.priority_num, Todo.sort_order, Todo.id
+    ).all()
     return [_todo_dict(t) for t in todos]
 
 
@@ -4761,9 +4780,16 @@ def create_todo(body: TodoCreate, s: Session = Depends(db)):
     text = body.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="text é obrigatório")
+    from relay.db.models import next_todo_priority_num
+
+    pnum = (
+        _validar_priority_num(body.priorityNum)
+        if body.priorityNum is not None else next_todo_priority_num(s)
+    )
     t = Todo(
         text=text, sort_order=s.query(Todo).count(),
-        priority=body.priority or "MEDIUM", notes=(body.notes or None),
+        priority=body.priority or "MEDIUM", priority_num=pnum,
+        notes=(body.notes or None),
         due_at=_parse_dt(body.dueAt), recurrence=(body.recurrence or "NONE").upper(),
         project_id=body.projectId, tags=(body.tags or "")[:500],
     )
@@ -4792,6 +4818,8 @@ def update_todo(todo_id: int, body: TodoUpdate, s: Session = Depends(db)):
             t.completed_at = datetime.utcnow() if body.done else None
     if "priority" in data:
         t.priority = body.priority or "MEDIUM"
+    if "priorityNum" in data:
+        t.priority_num = _validar_priority_num(body.priorityNum)
     if "notes" in data:
         t.notes = body.notes or None
     if "dueAt" in data:

@@ -44,6 +44,7 @@ class ItemBody(BaseModel):
     source: Optional[str] = None
     taskCode: Optional[str] = None
     done: Optional[bool] = None
+    priorityNum: Optional[int] = None
 
 
 class SnoozeBody(BaseModel):
@@ -113,6 +114,7 @@ def today_item_create(body: ItemBody, s: Session = Depends(db)):
         "source": body.source or "manual",
         "projectId": body.projectId,
         "taskCode": body.taskCode or "",
+        "priorityNum": body.priorityNum,
     }], dia=_validar_dia(body.date), project_id=body.projectId)
     return today_mod.item_dict(itens[0])
 
@@ -142,6 +144,10 @@ def today_item_update(item_id: int, body: ItemBody, s: Session = Depends(db)):
         mudou_horario = True
     if body.projectId is not None:
         it.project_id = body.projectId
+    if body.priorityNum is not None:
+        if body.priorityNum < 1:
+            raise HTTPException(400, "priorityNum deve ser um número inteiro >= 1")
+        it.priority_num = int(body.priorityNum)
     if body.done is not None:
         it.done = bool(body.done)
         it.completed_at = datetime.utcnow() if it.done else None

@@ -11,7 +11,7 @@ documento de daily e de fonte para agentes reconstruírem o andamento.
 
 Diferente de:
 - **`Comment`** → comentário de um card específico.
-- **`DailyNote`** (`/api/daily/{date}`) → nota global do dia (Meu Dia), não por projeto.
+- **`DailyNote`** (`/api/daily/{date}`) → nota global do dia (aba **Nota do dia** dentro de `/todos`; a antiga tela Meu Dia foi integrada aos TODOs), não por projeto.
 
 ## Onde aparece
 
@@ -175,6 +175,6 @@ Monte o texto por dia, separando `WORK` (entregue) de `BLOCKER` (atenção) e
 - **Não** confundir com o Azure DevOps nem escrever em plataforma externa: o
   daily é **local**.
 - `PATCH`/`DELETE` usam `/api/project-daily/{id}` (não `/api/daily/{id}`, que é
-  a nota global do Meu Dia).
+  a nota global do dia, exibida na aba Nota do dia em TODOs).
 - Datas sempre `YYYY-MM-DD`; formato inválido → `400`.
 - Sem `project_id` válido → `404`.

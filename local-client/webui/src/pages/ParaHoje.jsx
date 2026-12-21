@@ -4,6 +4,7 @@ import {
 } from '../api'
 import { t, tf } from '../i18n'
 import Icon from '../components/Icon.jsx'
+import PriorityInput from '../components/PriorityInput.jsx'
 import {
   Badge, Button, Card, CardHeader, Checkbox, EmptyState, Input, PageHeader, Skeleton, Spinner, useToast,
 } from '../ui'
@@ -71,6 +72,15 @@ export default function ParaHoje({ embedded = false }) {
     }
   }
 
+  const mudarPrioridade = async (item, numero) => {
+    try {
+      await updateTodayItem(item.id, { priorityNum: numero })
+      load()
+    } catch (e) {
+      setErro(apiError(e))
+    }
+  }
+
   const remover = async (item) => {
     try {
       await deleteTodayItem(item.id)
@@ -103,6 +113,11 @@ export default function ParaHoje({ embedded = false }) {
         className={`flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 ${atrasado ? 'border-warning/50 bg-warning-soft/40' : 'border-border'}`}
       >
         <Checkbox checked={item.done} onCheckedChange={() => alternar(item)} label="" />
+        <PriorityInput
+          value={item.priorityNum}
+          className="w-14"
+          onCommit={(numero) => mudarPrioridade(item, numero)}
+        />
         <Input
           type="time"
           value={item.time || ''}

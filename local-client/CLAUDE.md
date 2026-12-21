@@ -161,8 +161,8 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - `GET /api/projects/{id}/changelog?days=7` — changelog agregado do projeto
 
 ### TODOs
-- `GET/POST /api/todos` — listar/criar TODOs simples (filtro `?done=`)
-- `PATCH/DELETE /api/todos/{id}` — atualizar/remover
+- `GET/POST /api/todos` — listar/criar TODOs simples (filtro `?done=`). Todo TODO tem `priorityNum` inteiro >= 1 (1 = mais alta; o mesmo número pode repetir; sem informar no POST recebe `max + 1`); a lista ordena por `priorityNum`, depois `sortOrder`/`id`. `priority` (LOW/MEDIUM/HIGH) fica só como compatibilidade.
+- `PATCH/DELETE /api/todos/{id}` — atualizar/remover (`priorityNum` editável pelo PATCH).
 
 ### IA por workspace (assinatura/API key independentes)
 
@@ -188,7 +188,7 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - O briefing também puxa o dia anterior (`today.sugestoes_do_dia_anterior`): itens abertos do plano de ontem, os "Para amanhã"/"Bloqueios" do fechamento de ontem (histórico em `day_closing_history.json`, `day_closing.get_review`) e bloqueios/pendências da daily de ontem no banco.
 
 
-- `relay/today.py` + `relay/api/ext_today.py`: briefing na primeira abertura do board do projeto no dia (sugestões do board/TODOs + perguntas). Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+HH:MM (`tags=para-hoje`, `notes=origem=<fonte>[;semhora=1]`); a visão `Para Hoje` é a dos TODOs que vencem hoje + atrasados; `GET /api/today/due`. Tabela antiga `today_items` é migrada para `todos` no `init_db` e esvaziada.
+- `relay/today.py` + `relay/api/ext_today.py`: briefing na primeira abertura do board do projeto no dia (sugestões do board/TODOs + perguntas). Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+HH:MM (`tags=para-hoje`, `notes=origem=<fonte>[;semhora=1]`) e `priority_num` sequencial na ordem do plano (`priorityNum` na API, empate editável); a visão `Para Hoje` é a dos TODOs que vencem hoje + atrasados; `GET /api/today/due`. Tabela antiga `today_items` é migrada para `todos` no `init_db` e esvaziada.
 - `relay/today_reminders.py`: thread que envia `notify-send` uma vez por TODO no horário (`todos.reminded_at`); o aviso no app é o `PendingTodosReminder` existente (Feito / Adiar 10min / Ver).
 - UI: diálogo `TodayBriefingDialog` no Board (primeira abertura do dia por projeto). A visão `Para Hoje` (adicionar, horário, concluir, trazer pendências) é a aba **Para Hoje** dentro de `/todos`; `/para-hoje` redireciona para `/todos?tab=hoje`.
 

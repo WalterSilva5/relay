@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from relay.db.models import Project, Todo, get_session
+from relay.db.models import Project, Todo, get_session, next_todo_priority_num
 from relay.gui.flow_layout import FlowLayout
 from relay.gui.theme import PRIORITY_COLORS, current_theme
 from relay.gui.widgets.empty_state import EmptyState
@@ -337,7 +337,8 @@ class TodosView(QWidget):
                 pid = None
             tags = self.tags_input.text().strip()[:500] if hasattr(self, "tags_input") else ""
             s.add(Todo(text=text, sort_order=max_order,
-                       priority=self.prio_combo.currentData(), due_at=due,
+                       priority=self.prio_combo.currentData(),
+                       priority_num=next_todo_priority_num(s), due_at=due,
                        recurrence=self.rec_combo.currentData(),
                        project_id=pid, tags=tags))
             s.commit()

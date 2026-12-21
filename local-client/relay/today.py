@@ -446,11 +446,12 @@ def criar_itens(session, itens: list[dict], *, dia: str | None = None,
     TODO vence em `dia` HH:MM; sem horário, vence no fim do dia (23:59) e é
     marcado com `semhora=1` para não exibir hora na lista.
     """
-    from relay.db.models import Todo
+    from relay.db.models import Todo, next_todo_priority_num
 
     dia = dia or hoje_iso()
     criados = []
     base = session.query(Todo).count()
+    proximo_num = next_todo_priority_num(session)
     for i, item in enumerate(itens or []):
         if not isinstance(item, dict):
             continue
@@ -463,11 +464,20 @@ def criar_itens(session, itens: list[dict], *, dia: str | None = None,
         if codigo and not texto.startswith(codigo):
             texto = f"{codigo} {texto}"
         due = datetime.fromisoformat(f"{dia}T{hora or '23:59'}:00")
+        numero = item.get("priorityNum")
+        try:
+            numero = int(numero) if numero is not None else None
+        except (TypeError, ValueError):
+            numero = None
+        if numero is None or numero < 1:
+            numero = proximo_num
+        proximo_num = max(proximo_num, numero + 1)
         t = Todo(
             text=texto[:500],
             sort_order=base + i,
             due_at=due,
             priority="HIGH" if fonte == "ontem" and item.get("urgent") else "MEDIUM",
+            priority_num=numero,
             notes=_notas_do_todo(fonte, sem_hora=not hora),
             project_id=item.get("projectId") or project_id,
             tags="para-hoje",
@@ -481,11 +491,14 @@ def criar_itens(session, itens: list[dict], *, dia: str | None = None,
 
 
 def item_dict(t) -> dict:
+    from relay.db.models import todo_priority_num
+
     return {
         "id": t.id,
         "date": t.due_at.date().isoformat() if t.due_at else "",
         "time": _hora_do_todo(t),
         "text": t.text,
+        "priorityNum": todo_priority_num(t),
         "done": bool(t.done),
         "doneAt": t.completed_at.isoformat() if t.completed_at else None,
         "source": _origem_do_todo(t),
@@ -497,7 +510,9 @@ def item_dict(t) -> dict:
 
 
 def _chave_item(it):
-    return (_hora_do_todo(it) or "99:99", it.sort_order or 0, it.id)
+    from relay.db.models import todo_priority_num
+
+    return (_hora_do_todo(it) or "99:99", todo_priority_num(it), it.sort_order or 0, it.id)
 
 
 def listar(session, dia: str | None = None) -> dict:

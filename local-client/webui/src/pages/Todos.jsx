@@ -8,16 +8,11 @@ import { t, tf } from '../i18n'
 import { isoLocal } from '../dateutil.js'
 import Icon from '../components/Icon'
 import ParaHoje from './ParaHoje.jsx'
+import PriorityInput from '../components/PriorityInput.jsx'
 import {
   Button, Card, CardHeader, Checkbox, DataTable, EmptyState, Input, PageHeader,
   Select, Tabs, Textarea, Toolbar, useToast,
 } from '../ui'
-
-const PRIORITIES = [
-  ['LOW', 'Baixa'],
-  ['MEDIUM', 'Média'],
-  ['HIGH', 'Alta'],
-]
 
 const RECURRENCES = [
   ['NONE', 'Não repete'],
@@ -169,9 +164,10 @@ export default function Todos() {
   const [tab, setTab] = useState(TABS.includes(tabInicial) ? tabInicial : 'todos')
   const [todos, setTodos] = useState([])
   const [text, setText] = useState('')
-  const [priority, setPriority] = useState('MEDIUM')
+  const [priorityNum, setPriorityNum] = useState('')
   const [recurrence, setRecurrence] = useState('NONE')
   const [dueAt, setDueAt] = useState('')
+  const [sort, setSort] = useState({ key: 'priority', direction: 'asc' })
   const [error, setError] = useState('')
 
   const load = () =>
@@ -184,10 +180,12 @@ export default function Todos() {
   const onAdd = async () => {
     if (!text.trim()) return
     try {
-      await addTodo({ text: text.trim(), priority, recurrence, dueAt: dueAt || null })
+      const payload = { text: text.trim(), recurrence, dueAt: dueAt || null }
+      if (priorityNum.trim()) payload.priorityNum = parseInt(priorityNum, 10)
+      await addTodo(payload)
       setText('')
       setDueAt('')
-      setPriority('MEDIUM')
+      setPriorityNum('')
       setRecurrence('NONE')
       setError('')
       load()
@@ -233,14 +231,40 @@ export default function Todos() {
     }
   }
 
+  const dir = sort.direction === 'desc' ? -1 : 1
+  const dueTime = (td) => (td.dueAt ? new Date(td.dueAt).getTime() : null)
+  const compareDue = (a, b, direction = 1) => {
+    const da = dueTime(a)
+    const db = dueTime(b)
+    if (da === null && db === null) return 0
+    if (da === null) return 1
+    if (db === null) return -1
+    return (da - db) * direction
+  }
+  const comparePriority = (a, b, direction = 1) => {
+    const pa = a.priorityNum ?? 9999
+    const pb = b.priorityNum ?? 9999
+    return (pa - pb) * direction
+  }
   const sorted = [...todos].sort((a, b) => {
     if (a.done !== b.done) return a.done ? 1 : -1
-    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
+    if (sort.key === 'due') {
+      const porData = compareDue(a, b, dir)
+      if (porData) return porData
+      const porPrioridade = comparePriority(a, b)
+      if (porPrioridade) return porPrioridade
+    } else {
+      const porPrioridade = comparePriority(a, b, dir)
+      if (porPrioridade) return porPrioridade
+      const porData = compareDue(a, b)
+      if (porData) return porData
+    }
+    if ((a.sortOrder ?? 0) !== (b.sortOrder ?? 0)) return (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
+    return a.id - b.id
   })
   const doneCount = todos.filter((x) => x.done).length
   const now = Date.now()
 
-  const priorityOptions = PRIORITIES.map(([value, label]) => ({ value, label: t(label) }))
   const recurrenceOptions = RECURRENCES.map(([value, label]) => ({ value, label: t(label) }))
 
   const columns = [
@@ -267,18 +291,14 @@ export default function Todos() {
     },
     {
       key: 'priority',
-      header: t('Prioridade'),
-      width: 'w-32',
+      sortable: true,
+      header: <span title={t('Prioridade (número) — menor vem primeiro; pode repetir')}>{t('Prior.')}</span>,
+      width: 'w-20',
       render: (td) => (
-        <div title={t('Prioridade')}>
-          <Select
-            size="sm"
-            ariaLabel={t('Prioridade')}
-            value={td.priority || 'MEDIUM'}
-            onValueChange={(value) => onEdit(td.id, { priority: value })}
-            options={priorityOptions}
-          />
-        </div>
+        <PriorityInput
+          value={td.priorityNum}
+          onCommit={(numero) => onEdit(td.id, { priorityNum: numero })}
+        />
       ),
     },
     {
@@ -299,11 +319,12 @@ export default function Todos() {
     },
     {
       key: 'due',
-      header: t('Agendar (opcional)'),
+      sortable: true,
+      header: t('Entrega'),
       width: 'w-48',
       render: (td) => {
         const overdue = !td.done && td.dueAt && new Date(td.dueAt).getTime() <= now
-        const label = overdue ? t('Vencido') : t('Agendar (opcional)')
+        const label = overdue ? t('Vencido') : t('Horário de entrega (opcional)')
         return (
           <Input
             size="sm"
@@ -387,12 +408,18 @@ export default function Todos() {
             onKeyDown={(e) => e.key === 'Enter' && onAdd()}
           />
         </div>
-        <div className="w-32" title={t('Prioridade')}>
-          <Select
-            ariaLabel={t('Prioridade')}
-            value={priority}
-            onValueChange={setPriority}
-            options={priorityOptions}
+        <div className="w-20" title={t('Prioridade (número) — menor vem primeiro; pode repetir')}>
+          <Input
+            type="number"
+            min={1}
+            step={1}
+            inputMode="numeric"
+            placeholder={t('Prior.')}
+            aria-label={t('Prioridade (número)')}
+            title={t('Prioridade (número) — menor vem primeiro; pode repetir')}
+            value={priorityNum}
+            onChange={(e) => setPriorityNum(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && onAdd()}
           />
         </div>
         <div className="w-32" title={t('Recorrência')}>
@@ -406,8 +433,8 @@ export default function Todos() {
         <div className="w-48">
           <Input
             type="datetime-local"
-            title={t('Agendar (opcional)')}
-            aria-label={t('Agendar (opcional)')}
+            title={t('Horário de entrega (opcional)')}
+            aria-label={t('Horário de entrega (opcional)')}
             value={dueAt}
             onChange={(e) => setDueAt(e.target.value)}
           />
@@ -420,6 +447,8 @@ export default function Todos() {
         columns={columns}
         rows={sorted}
         rowKey={(td) => td.id}
+        sort={sort}
+        onSortChange={(next) => setSort(next || { key: 'priority', direction: 'asc' })}
         empty={t('Nenhuma pendência ainda.')}
       />
 

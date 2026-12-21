@@ -63,12 +63,15 @@ def db():
 
 def _todo_dict(t: Todo) -> dict:
     """Same shape as ``api.app._todo_dict``."""
+    from relay.db.models import todo_priority_num
+
     return {
         "id": t.id,
         "text": t.text,
         "done": t.done,
         "sortOrder": t.sort_order,
         "priority": t.priority or "MEDIUM",
+        "priorityNum": todo_priority_num(t),
         "notes": t.notes,
         "recurrence": t.recurrence or "NONE",
         "dueAt": t.due_at.isoformat() if t.due_at else None,
@@ -127,7 +130,8 @@ def unassigned_todos(s: Session = Depends(db)):
     todos = (
         s.query(Todo)
         .filter(Todo.project_id.is_(None))
-        .order_by(Todo.done, Todo.sort_order, Todo.id)
+        .order_by(Todo.done, Todo.priority_num.is_(None), Todo.priority_num,
+                  Todo.sort_order, Todo.id)
         .all()
     )
     return [_todo_dict(t) for t in todos]

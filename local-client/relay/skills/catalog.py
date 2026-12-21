@@ -127,6 +127,28 @@ curl http://127.0.0.1:9777/api/tasks/MP-1/context
 curl http://127.0.0.1:9777/api/projects/metrics
 ```
 
+## TODOs e Para Hoje (fonte unica = `todos`)
+
+- Todo TODO tem `priorityNum` inteiro >= 1 (1 = mais alta; **o mesmo numero pode repetir**). Sem `priorityNum` no POST, recebe `max + 1`; `< 1` -> `400`.
+- `GET /api/todos` ordena por `priorityNum`, `sortOrder`, `id` (filtros `?done=`, `?projectId=`, `?q=`, `?tags=`). Na UI a tabela ordena por **Prior.** ou **Entrega** (`dueAt`; sem data fica no fim), asc/desc.
+- `GET /api/todos/pending` (vencidos nao feitos/adiados), `/api/todos/summary`, `/api/todos/unassigned`.
+- `POST /api/todos` (`text` + opcionais `priorityNum`, `dueAt`, `priority`, `notes`, `recurrence`, `projectId`, `tags`); `PATCH/DELETE /api/todos/{id}`; `POST /api/todos/{id}/snooze` (`{"minutes":10}`); `POST /api/todos/clear-completed`.
+- "Para Hoje" e a visao dos TODOs que vencem hoje + atrasados: `GET /api/today/items?date=`, `POST /api/today/items`, `PATCH/DELETE /api/today/items/{id}`, `POST /api/today/items/{id}/snooze`, `GET /api/today/due`.
+- Briefing da abertura do dia: `GET /api/today/briefing?projectId=1` (`refresh=true` por padrao consulta board remoto Azure + PRs ativos; `refresh=false` so local; traz sugestoes do board/TODOs/dia anterior/PRs + perguntas + `remote`). `POST /api/today/plan` cria os TODOs escolhidos com numeracao sequencial na ordem do plano (`tags=para-hoje`).
+- A antiga tabela `today_items` foi migrada/esvaziada: TODO e a fonte unica; `/api/todos/{id}` e `/api/today/items/{id}` usam o mesmo id.
+
+```bash
+# criar TODO com prioridade numerica (empate permitido)
+curl -s -X POST http://127.0.0.1:9777/api/todos -H 'Content-Type: application/json' \
+  -d '{"text":"Revisar PR 123","priorityNum":1,"dueAt":"2026-12-21T14:00:00","tags":"para-hoje"}'
+# ver o plano de hoje
+curl -s http://127.0.0.1:9777/api/today/items | jq '{date, counts, items: [.items[] | {id, text, priorityNum, time, done}]}'
+# briefing (atualiza remoto + sugestoes locais/ontem)
+curl -s "http://127.0.0.1:9777/api/today/briefing?projectId=1" | jq '{shouldAsk, remote, suggestions: [.suggestions[] | {source, reason, text}]}'
+```
+
+Detalhes completos (nota do dia, fechamento, regras): skill **`relay-todos`**.
+
 ## Tipos de tarefa
 FEATURE, BUG, TECH_DEBT, IMPROVEMENT, CHORE
 
@@ -837,7 +859,19 @@ curl -s "http://127.0.0.1:9777/api/projects/1/metrics/stages?stage=dev-box" | jq
 `reached` = neste estagio ou depois (posicao atual); `current` = esta ali agora;
 `current` = esta ali agora. O corte por modulo soma 100%.
 
-## 6. Metricas do dia
+## 6. Pendencias do dia (TODOs e Para Hoje)
+
+```bash
+# plano de hoje: itens abertos, horario e prioridade numerica
+curl -s http://127.0.0.1:9777/api/today/items | jq '{
+  abertos: [.items[] | select(.done == false) | {text, priorityNum, time, projectId}],
+  atrasados: [.pendingPrevious[] | {text, priorityNum, date}]
+}'
+# proximos lembretes (horario ja chegou)
+curl -s http://127.0.0.1:9777/api/todos/pending | jq '{count, items: [.items[] | {text, priorityNum, dueAt}]}'
+```
+
+## 7. Metricas do dia
 
 ```bash
 curl -s http://127.0.0.1:9777/api/projects/metrics | \\
@@ -1010,6 +1044,9 @@ curl -s http://127.0.0.1:9777/api/activity?limit=15 | jq '.[] | {action, detail,
 
 # Tarefas em andamento (coluna "Fazendo")
 curl -s http://127.0.0.1:9777/api/tasks?status=Fazendo | jq '.[] | {code, title, type, priority}'
+
+# Plano de hoje (TODOs/Para Hoje), com prioridade numerica
+curl -s http://127.0.0.1:9777/api/today/items | jq '{counts, itens: [.items[] | {text, priorityNum, time, done}]}'
 ```
 
 ### Passo 2 — Apresentar status
@@ -1031,6 +1068,10 @@ Feito ate agora:
 - ...
 
 Bloqueios: (extrair da nota ou inferir de tarefas bloqueadas)
+- ...
+
+Itens planejados para hoje (TODOs):
+- #1 Texto (horario)
 - ...
 ```
 
@@ -1307,6 +1348,20 @@ curl -s http://127.0.0.1:9777/api/daily/$(date +%F)/activity | jq .
 As notas do dia contem o foco planejado, bloqueios e decisoes.
 O relatorio contem o resumo do que foi feito.
 
+### TODOs e Para Hoje
+
+```bash
+# plano de hoje (TODOs que vencem hoje + pendentes anteriores)
+curl -s http://127.0.0.1:9777/api/today/items | jq '{date, counts, items: [.items[] | {id, text, priorityNum, time, done, projectId}]}'
+# TODOs abertos ordenados por prioridade numerica
+curl -s "http://127.0.0.1:9777/api/todos?done=false" | jq '.[] | {id, text, priorityNum, dueAt, projectId, tags}'
+# TODOs cujo horario ja chegou
+curl -s http://127.0.0.1:9777/api/todos/pending | jq '{count, items: [.items[] | {text, priorityNum, dueAt}]}'
+```
+
+`priorityNum` e inteiro >= 1 (1 = mais alta) e pode repetir entre itens.
+No Para Hoje o horario vem primeiro e a prioridade desempata.
+
 ## PASSO 7 — Contexto de tarefas especificas
 
 Para qualquer tarefa que precise de mais detalhes:
@@ -1468,6 +1523,7 @@ curl -s http://127.0.0.1:9777/api/health | jq .
 curl -s http://127.0.0.1:9777/api/projects | jq '.[] | {id,key,name}'
 curl -s 'http://127.0.0.1:9777/api/activity?limit=15' | jq '.[:10]'
 curl -s http://127.0.0.1:9777/api/daily/$(date +%F) | jq '{notes, report}'
+curl -s http://127.0.0.1:9777/api/today/items | jq '{date, counts, itens: [.items[] | {id, text, priorityNum, time, done}]}'
 curl -s -X POST http://127.0.0.1:9777/api/memory/search \\
   -H 'Content-Type: application/json' \\
   -d '{"query":"contexto da sessao decisoes preferencias","topK":5}' \\
@@ -1503,6 +1559,7 @@ Leia tambem o historico **desta conversa**.
 | `relay-agentic-memory` | boot, memorizar, documentar, executar |
 | `relay-api-agent` | qualquer fluxo REST |
 | `relay-task-workflow` | executar |
+| `relay-todos` | planejar, executar, diario |
 | `relay-project-setup` | setup |
 | `relay-goals` | lideranca, planejar |
 | `relay-members` | lideranca, executar |
@@ -1551,7 +1608,8 @@ Maximo **3 skills**. Prefira acao a catalogo.
 ## Atalhos de frase
 
 - "continuar" → context-loader + memory + board Fazendo
-- "o que fazer" → board + metrics + preferences na memory
+- "o que fazer" → board + metrics + priorities na memory + relay-todos
+- "meu dia", "para hoje", "priorizar", "todo" → relay-todos
 - "review" → code-review-log
 - "anota/lembra" → agentic-memory remember
 - "fechei o dia" → daily-report
@@ -1819,7 +1877,7 @@ documento de daily e de fonte para agentes reconstruírem o andamento.
 
 Diferente de:
 - **`Comment`** → comentário de um card específico.
-- **`DailyNote`** (`/api/daily/{date}`) → nota global do dia (Meu Dia), não por projeto.
+- **`DailyNote`** (`/api/daily/{date}`) → nota global do dia (aba **Nota do dia** dentro de `/todos`; a antiga tela Meu Dia foi integrada aos TODOs), não por projeto.
 
 ## Onde aparece
 
@@ -2011,7 +2069,7 @@ Monte o texto por dia, separando `WORK` (entregue) de `BLOCKER` (atenção) e
 - **Não** confundir com o Azure DevOps nem escrever em plataforma externa: o
   daily é **local**.
 - `PATCH`/`DELETE` usam `/api/project-daily/{id}` (não `/api/daily/{id}`, que é
-  a nota global do Meu Dia).
+  a nota global do dia, exibida na aba Nota do dia em TODOs).
 - Datas sempre `YYYY-MM-DD`; formato inválido → `400`.
 - Sem `project_id` válido → `404`.
 """,
@@ -2174,6 +2232,99 @@ curl -s -o report-anon.md "http://127.0.0.1:9777/api/projects/1/team/weekly/expo
 - `relay_assignTask` — atribuir card
 """,
     },
+    {
+        "id": "relay-todos",
+        "name": "TODOs e Para Hoje",
+        "category": "workflow",
+        "description": "TODOs como fonte unica: prioridade numerica (empate permitido), ordenacao por prioridade/entrega, Para Hoje (briefing, plano, horarios e lembretes) e Nota do dia",
+        "tags": ["todos", "para-hoje", "prioridade", "briefing", "dia", "lembretes"],
+        "filename": "relay-todos",
+        "content": """---
+description: Use TODOs, prioridade numerica, Para Hoje (briefing/plano/lembretes) e Nota do dia no Relay Local.
+---
+
+# TODOs e Para Hoje
+
+A tela `/todos` tem tres abas: **TODOs**, **Para Hoje** e **Nota do dia** (a antiga tela Meu Dia foi integrada aqui). Base API: `http://127.0.0.1:9777/api`.
+
+## Modelo do TODO (fonte unica)
+
+- `id`, `text`, `done`, `priorityNum` (inteiro >= 1, 1 = mais alta; **varios itens podem ter o mesmo numero**)
+- `dueAt` (ISO local, "horario de entrega"), `recurrence` (`NONE|DAILY|WEEKLY|MONTHLY`)
+- `projectId`, `tags` (ex.: `para-hoje`), `notes` (`origem=<board|todo|ontem|manual|pr>[;semhora=1]`)
+- `snoozedUntil`, `createdAt`, `completedAt`
+- `priority` (`LOW|MEDIUM|HIGH`) e legado de compatibilidade; use `priorityNum`.
+- Sem `priorityNum` no POST, o TODO recebe `max(priorityNum) + 1`.
+- `GET /api/todos` ordena por `priorityNum`, `sortOrder`, `id`. Na UI a tabela ordena por **Prior.** (asc/desc) ou **Entrega** (`dueAt`, asc/desc; sem data fica no fim). No Para Hoje o horario vem primeiro e a prioridade desempata.
+- `priorityNum` invalido (`< 1`) -> `400`; empate e permitido.
+
+## API de TODOs
+
+```bash
+# listar (filtros opcionais: done, projectId, q, tags)
+curl -s "http://127.0.0.1:9777/api/todos?done=false"
+curl -s "http://127.0.0.1:9777/api/todos/pending"     # ja venceu e nao foi feito/adiado
+curl -s "http://127.0.0.1:9777/api/todos/summary"     # contagem/urgencia
+curl -s "http://127.0.0.1:9777/api/todos/unassigned"  # sem projeto
+
+# criar (priorityNum opcional; vazio = proximo; o mesmo numero pode repetir)
+curl -s -X POST "http://127.0.0.1:9777/api/todos" -H 'Content-Type: application/json' -d '{"text":"Revisar PR 123","priorityNum":1,"dueAt":"2026-12-21T14:00:00","tags":"para-hoje","notes":"origem=manual"}'
+
+# editar (inclusive priorityNum, done, dueAt, recurrence, projectId, tags, notes)
+curl -s -X PATCH "http://127.0.0.1:9777/api/todos/1" -H 'Content-Type: application/json' -d '{"priorityNum":2}'
+curl -s -X PATCH "http://127.0.0.1:9777/api/todos/1" -H 'Content-Type: application/json' -d '{"done":true}'
+
+# adiar, remover, limpar concluidos
+curl -s -X POST "http://127.0.0.1:9777/api/todos/1/snooze" -H 'Content-Type: application/json' -d '{"minutes":10}'
+curl -s -X DELETE "http://127.0.0.1:9777/api/todos/1"
+curl -s -X POST "http://127.0.0.1:9777/api/todos/clear-completed"
+```
+
+- Concluir TODO recorrente reagenda para a proxima ocorrencia em vez de marcar `done`.
+- `POST /api/todos` sem `priorityNum` -> proximo numero; `PATCH {"priorityNum": n}` troca mantendo o item.
+
+## Para Hoje (mesma tabela `todos`)
+
+```bash
+# briefing de abertura do dia (por padrao refresh=true: consulta board remoto Azure + PRs ativos)
+curl -s "http://127.0.0.1:9777/api/today/briefing?projectId=1"
+curl -s "http://127.0.0.1:9777/api/today/briefing?projectId=1&refresh=false"  # so dados locais
+# resposta: { projectId, projectName, date, shouldAsk, suggestions, questions, remote }
+# suggestions: { key, source: board|todo|ontem|pr, text, reason, time, urgent, checked, ... }
+# tambem puxa itens de ontem (plano aberto, "Para amanha"/"Bloqueios" do fechamento, daily BLOCKER/PENDING)
+
+curl -s -X POST "http://127.0.0.1:9777/api/today/briefing/seen" -H 'Content-Type: application/json' -d '{"projectId":1}'
+
+# montar plano: cria TODOs (tags=para-hoje; numeracao sequencial na ordem do plano)
+curl -s -X POST "http://127.0.0.1:9777/api/today/plan" -H 'Content-Type: application/json' -d '{"projectId":1,"items":[{"text":"Revisar PR","time":"09:00","source":"board","taskCode":"MIG-1"}]}'
+
+# visao do dia (TODOs que vencem hoje + pendencias anteriores)
+curl -s "http://127.0.0.1:9777/api/today/items"
+curl -s "http://127.0.0.1:9777/api/today/items?date=2026-12-21"
+curl -s "http://127.0.0.1:9777/api/today/due"      # horario chegou e nao foi feito
+curl -s -X POST "http://127.0.0.1:9777/api/today/items" -H 'Content-Type: application/json' -d '{"text":"Ligar para DBA","time":"15:30"}'
+curl -s -X PATCH "http://127.0.0.1:9777/api/today/items/1" -H 'Content-Type: application/json' -d '{"priorityNum":1,"time":"16:00","done":false}'
+curl -s -X DELETE "http://127.0.0.1:9777/api/today/items/1"
+```
+
+- Item sem horario vence 23:59 (`notes` contem `semhora=1`); com horario vira lembrete (`notify-send` + aviso no app).
+- Se o remoto falhar/timeout/sem `az`, `remote.ok=false` e o briefing continua com dados locais.
+- `/api/today/items/{id}` e `/api/todos/{id}` apontam para o mesmo TODO (mesmo `id`); nao existe mais tabela separada `today_items`.
+
+## Nota do dia e fechamento
+
+- A nota global do dia continua em `GET/PUT/PATCH /api/daily/{date}` e aparece na aba **Nota do dia** dentro de `/todos` (com relatorio e atividade do dia). A tela antiga "Meu Dia" nao existe mais.
+- Fechamento do dia: `GET /api/day-closing` (estado), `POST /api/day-closing/questions` (doc de daily -> perguntas), `POST /api/day-closing/review` (doc + respostas -> sintese) e `POST /api/day-closing` (encerra o dia). "Para amanha"/"Bloqueios" do fechamento alimentam o briefing do dia seguinte.
+
+## Boas praticas para agentes
+
+- Antes de sugerir plano/prioridades, ler `GET /api/today/items` e `GET /api/todos?done=false`.
+- Numerar prioridades com `priorityNum` inteiro >= 1; repetir o numero apenas quando realmente empatar.
+- Confirmar com o usuario antes de escrever/altear TODOs quando o pedido nao for explicito.
+- Para tarefas do board (cards), usar `relay-task-workflow`/`relay-api-agent`; TODO nao e card.
+""",
+    },
+
 ]
 
 CATEGORIES = {

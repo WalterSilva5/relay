@@ -24,6 +24,7 @@ curl -s http://127.0.0.1:9777/api/health | jq .
 curl -s http://127.0.0.1:9777/api/projects | jq '.[] | {id,key,name}'
 curl -s 'http://127.0.0.1:9777/api/activity?limit=15' | jq '.[:10]'
 curl -s http://127.0.0.1:9777/api/daily/$(date +%F) | jq '{notes, report}'
+curl -s http://127.0.0.1:9777/api/today/items | jq '{date, counts, itens: [.items[] | {id, text, priorityNum, time, done}]}'
 curl -s -X POST http://127.0.0.1:9777/api/memory/search \
   -H 'Content-Type: application/json' \
   -d '{"query":"contexto da sessao decisoes preferencias","topK":5}' \
@@ -59,6 +60,7 @@ Leia tambem o historico **desta conversa**.
 | `relay-agentic-memory` | boot, memorizar, documentar, executar |
 | `relay-api-agent` | qualquer fluxo REST |
 | `relay-task-workflow` | executar |
+| `relay-todos` | planejar, executar, diario |
 | `relay-project-setup` | setup |
 | `relay-goals` | lideranca, planejar |
 | `relay-members` | lideranca, executar |
@@ -107,7 +109,8 @@ Maximo **3 skills**. Prefira acao a catalogo.
 ## Atalhos de frase
 
 - "continuar" → context-loader + memory + board Fazendo
-- "o que fazer" → board + metrics + preferences na memory
+- "o que fazer" → board + metrics + priorities na memory + relay-todos
+- "meu dia", "para hoje", "priorizar", "todo" → relay-todos
 - "review" → code-review-log
 - "anota/lembra" → agentic-memory remember
 - "fechei o dia" → daily-report

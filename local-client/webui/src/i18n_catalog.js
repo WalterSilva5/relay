@@ -2,6 +2,11 @@
 // Idioma-fonte é o português (entradas ausentes caem no próprio texto).
 export const CATALOG = {
   en: {
+  "Entrega": "Due",
+  "Horário de entrega (opcional)": "Due time (optional)",
+  "Prioridade (número)": "Priority (number)",
+  "Prioridade (número) — menor vem primeiro; pode repetir": "Priority (number) — lower comes first; duplicates allowed",
+  "Prior.": "Prio.",
   "Trilhas e entregas": "Tracks and deliveries",
   "Metas e prazo": "Goals and deadline",
   "Mais trabalho pendente": "Most work remaining",

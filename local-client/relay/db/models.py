@@ -294,6 +294,7 @@ class Task(Base):
     acceptance = Column(Text)
     type = Column(String(20), default="FEATURE")
     priority = Column(String(10), default="MEDIUM")
+    priority_num = Column(Integer)           # numeração de prioridade (1 = mais alta; empate permitido)
     estimate_md = Column(Float)
     parent_id = Column(Integer, ForeignKey("tasks.id"))
     sprint_id = Column(Integer, ForeignKey("sprints.id", ondelete="SET NULL"))
@@ -772,6 +773,7 @@ class Todo(Base):
     completed_at = Column(DateTime)
     due_at = Column(DateTime)              # quando o TODO deve ser feito (agendamento)
     priority = Column(String(10), default="MEDIUM")
+    priority_num = Column(Integer)           # numeração de prioridade (1 = mais alta; empate permitido)
     notes = Column(Text)
     snoozed_until = Column(DateTime)       # adiar: silencia o lembrete até este momento
     reminded_at = Column(DateTime)         # última notificação do sistema (evita repetir)
@@ -780,6 +782,34 @@ class Todo(Base):
     tags = Column(String(500), default="")  # separadas por vírgula
 
     project = relationship("Project")
+
+
+# Prioridade numérica: 1 = mais alta; itens podem compartilhar o mesmo número.
+# O campo legado `priority` (LOW/MEDIUM/HIGH/URGENT) vira fallback só para
+# linhas antigas sem número (antes da migração).
+_PRIORIDADE_NUM_FALLBACK = {"URGENT": 1, "HIGH": 2, "MEDIUM": 3, "LOW": 4}
+
+
+def todo_priority_num(t) -> int:
+    """Número de prioridade do TODO (fallback pela prioridade legada)."""
+    valor = getattr(t, "priority_num", None)
+    if valor is not None:
+        try:
+            return int(valor)
+        except (TypeError, ValueError):
+            pass
+    return _PRIORIDADE_NUM_FALLBACK.get((getattr(t, "priority", None) or "MEDIUM").upper(), 3)
+
+
+def next_todo_priority_num(session) -> int:
+    """Próximo número livre (maior atual + 1) para um TODO novo."""
+    atual = (
+        session.query(Todo.priority_num)
+        .filter(Todo.priority_num.isnot(None))
+        .order_by(Todo.priority_num.desc())
+        .first()
+    )
+    return (int(atual[0]) if atual and atual[0] is not None else 0) + 1
 
 
 class TodayItem(Base):
@@ -974,6 +1004,8 @@ def _run_light_migrations(engine):
             tadds.append("ALTER TABLE todos ADD COLUMN tags VARCHAR(500) DEFAULT ''")
         if "reminded_at" not in tcols:
             tadds.append("ALTER TABLE todos ADD COLUMN reminded_at DATETIME")
+        if "priority_num" not in tcols:
+            tadds.append("ALTER TABLE todos ADD COLUMN priority_num INTEGER")
         if tadds:
             with engine.begin() as conn:
                 for stmt in tadds:
@@ -1001,16 +1033,38 @@ def _run_light_migrations(engine):
                     notas = f"origem={r['source'] or 'manual'}" + ("" if hora else ";semhora=1")
                     conn.execute(text(
                         "INSERT INTO todos (text, done, sort_order, created_at, completed_at, due_at, "
-                        "priority, notes, snoozed_until, recurrence, project_id, tags, reminded_at) "
+                        "priority, notes, snoozed_until, recurrence, project_id, tags, reminded_at, priority_num) "
                         "VALUES (:text, :done, :ord, :criado, :feito, :due, 'MEDIUM', :notas, NULL, 'NONE', "
-                        ":pid, 'para-hoje', NULL)"
+                        ":pid, 'para-hoje', NULL, :pnum)"
                     ), {
                         "text": texto_item[:500], "done": 1 if r["done"] else 0,
                         "ord": base + i, "criado": datetime.utcnow(),
                         "feito": r["done_at"], "due": due, "notas": notas,
-                        "pid": r["project_id"],
+                        "pid": r["project_id"], "pnum": base + i + 1,
                     })
                 conn.execute(text("DELETE FROM today_items"))
+        except Exception:  # noqa: BLE001
+            pass
+    if "todos" in tables:
+        # Toda linha de TODO precisa de uma numeração de prioridade. A ordem
+        # inicial respeita a prioridade legada (URGENT..LOW) e depois a ordem
+        # em que os itens foram criados; empates já existentes são mantidos.
+        try:
+            with engine.begin() as conn:
+                linhas = conn.execute(text(
+                    "SELECT id FROM todos WHERE priority_num IS NULL "
+                    "ORDER BY CASE priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 "
+                    "WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 3 ELSE 4 END, sort_order, id"
+                )).fetchall()
+                if linhas:
+                    base = conn.execute(text(
+                        "SELECT COALESCE(MAX(priority_num), 0) FROM todos WHERE priority_num IS NOT NULL"
+                    )).scalar() or 0
+                    for i, (tid,) in enumerate(linhas):
+                        conn.execute(
+                            text("UPDATE todos SET priority_num = :n WHERE id = :i"),
+                            {"n": int(base) + i + 1, "i": tid},
+                        )
         except Exception:  # noqa: BLE001
             pass
     if "board_columns" in tables:

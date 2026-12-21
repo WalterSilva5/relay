@@ -20,6 +20,8 @@ from relay.db.models import (
     Task,
     Todo,
     get_session,
+    next_todo_priority_num,
+    todo_priority_num,
 )
 
 
@@ -197,7 +199,11 @@ def create_todo(text: str) -> str:
     """Cria um TODO simples na lista de pendências do usuário."""
     s = get_session()
     try:
-        s.add(Todo(text=text.strip(), sort_order=s.query(Todo).count()))
+        s.add(Todo(
+            text=text.strip(),
+            sort_order=s.query(Todo).count(),
+            priority_num=next_todo_priority_num(s),
+        ))
         s.commit()
         return f"TODO criado: {text}"
     except Exception as e:  # noqa: BLE001
@@ -280,14 +286,22 @@ def list_pending_todos() -> str:
     prazo quando houver. Use para lembrar o que ainda falta fazer."""
     s = get_session()
     try:
-        todos = (s.query(Todo).filter(Todo.done.is_(False))
-                 .order_by(Todo.sort_order, Todo.id).all())
+        todos = sorted(
+            s.query(Todo).filter(Todo.done.is_(False)).all(),
+            key=lambda t: (
+                todo_priority_num(t),
+                t.due_at is None,
+                t.due_at or datetime.max,
+                t.sort_order or 0,
+                t.id,
+            ),
+        )
         if not todos:
             return "Nenhum TODO pendente."
         lines = []
         for t in todos:
             due = f" (vence {t.due_at.strftime('%d/%m %H:%M')})" if t.due_at else ""
-            lines.append(f"- [{t.priority}] {t.text}{due}")
+            lines.append(f"- [#{todo_priority_num(t)}] {t.text}{due}")
         return "\n".join(lines)
     finally:
         s.close()
