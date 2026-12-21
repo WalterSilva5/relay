@@ -67,6 +67,7 @@ def _todo_dict(t: Todo) -> dict:
 
     return {
         "id": t.id,
+        "code": t.code or "",
         "text": t.text,
         "done": t.done,
         "sortOrder": t.sort_order,
@@ -135,3 +136,14 @@ def unassigned_todos(s: Session = Depends(db)):
         .all()
     )
     return [_todo_dict(t) for t in todos]
+
+
+@router.get("/api/todos/{todo_ref}")
+def get_todo(todo_ref: str, s: Session = Depends(db)):
+    """Busca um TODO pelo código público (RTD-XXXXXX) ou id numérico."""
+    from relay.db.models import resolver_todo
+
+    t = resolver_todo(s, todo_ref)
+    if not t:
+        raise HTTPException(404, "TODO não encontrado")
+    return _todo_dict(t)

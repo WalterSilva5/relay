@@ -161,8 +161,8 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - `GET /api/projects/{id}/changelog?days=7` — changelog agregado do projeto
 
 ### TODOs
-- `GET/POST /api/todos` — listar/criar TODOs simples (filtro `?done=`). Todo TODO tem `priorityNum` inteiro >= 1 (1 = mais alta; o mesmo número pode repetir; sem informar no POST recebe `max + 1`); a lista ordena por `priorityNum`, depois `sortOrder`/`id`. `priority` (LOW/MEDIUM/HIGH) fica só como compatibilidade.
-- `PATCH/DELETE /api/todos/{id}` — atualizar/remover (`priorityNum` editável pelo PATCH).
+- `GET/POST /api/todos` — listar/criar TODOs simples (filtro `?done=`, `?q=` inclui `code`). Todo TODO tem `code` público único no formato `RTD-1234XY` (gerado automático, exibido na UI) e `priorityNum` inteiro >= 1 (1 = mais alta; o mesmo número pode repetir; sem informar no POST recebe `max + 1`); a lista ordena por `priorityNum`, depois `sortOrder`/`id`. `priority` (LOW/MEDIUM/HIGH) fica só como compatibilidade.
+- `GET/PATCH/DELETE /api/todos/{ref}` — ver/atualizar/remover por `code` (`RTD-XXXXXX`) ou id numérico; `POST /api/todos/{ref}/snooze` também aceita `code`. `/api/today/items/{ref}` opera no mesmo TODO.
 
 ### IA por workspace (assinatura/API key independentes)
 

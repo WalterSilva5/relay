@@ -114,6 +114,14 @@ export default function ParaHoje({ embedded = false }) {
         className={`flex flex-wrap items-center gap-2 rounded-md border border-border px-2 py-1.5 ${priorityBorderClass(item.priorityNum)} ${priorityCardClass(item.priorityNum, feito)} ${atrasado ? 'ring-1 ring-warning/50' : ''}`}
       >
         <Checkbox checked={item.done} onCheckedChange={() => alternar(item)} label="" />
+        {item.code && (
+          <span
+            className="shrink-0 font-mono text-xs text-fg-subtle"
+            title={t('Código do TODO (use na API)')}
+          >
+            {item.code}
+          </span>
+        )}
         <PriorityInput
           value={item.priorityNum}
           className="w-14"

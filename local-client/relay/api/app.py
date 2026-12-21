@@ -4677,6 +4677,7 @@ def _todo_dict(t: Todo) -> dict:
 
     return {
         "id": t.id,
+        "code": t.code or "",
         "text": t.text,
         "done": t.done,
         "sortOrder": t.sort_order,
@@ -4711,7 +4712,10 @@ def list_todos(
             query = query.filter(Todo.tags.ilike(f"%{tg}%"))
     if q and q.strip():
         like = f"%{q.strip()}%"
-        query = query.filter((Todo.text.ilike(like)) | (Todo.notes.ilike(like)) | (Todo.tags.ilike(like)))
+        query = query.filter(
+            (Todo.text.ilike(like)) | (Todo.notes.ilike(like))
+            | (Todo.tags.ilike(like)) | (Todo.code.ilike(like))
+        )
     todos = query.order_by(
         Todo.done, Todo.priority_num.is_(None), Todo.priority_num, Todo.sort_order, Todo.id
     ).all()
@@ -4780,14 +4784,14 @@ def create_todo(body: TodoCreate, s: Session = Depends(db)):
     text = body.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="text é obrigatório")
-    from relay.db.models import next_todo_priority_num
+    from relay.db.models import next_todo_priority_num, novo_codigo_todo
 
     pnum = (
         _validar_priority_num(body.priorityNum)
         if body.priorityNum is not None else next_todo_priority_num(s)
     )
     t = Todo(
-        text=text, sort_order=s.query(Todo).count(),
+        text=text, code=novo_codigo_todo(s), sort_order=s.query(Todo).count(),
         priority=body.priority or "MEDIUM", priority_num=pnum,
         notes=(body.notes or None),
         due_at=_parse_dt(body.dueAt), recurrence=(body.recurrence or "NONE").upper(),
@@ -4799,9 +4803,11 @@ def create_todo(body: TodoCreate, s: Session = Depends(db)):
     return _todo_dict(t)
 
 
-@app.patch("/api/todos/{todo_id}")
-def update_todo(todo_id: int, body: TodoUpdate, s: Session = Depends(db)):
-    t = s.query(Todo).get(todo_id)
+@app.patch("/api/todos/{todo_ref}")
+def update_todo(todo_ref: str, body: TodoUpdate, s: Session = Depends(db)):
+    from relay.db.models import resolver_todo
+
+    t = resolver_todo(s, todo_ref)
     if not t:
         raise HTTPException(status_code=404, detail="TODO não encontrado")
     data = body.model_dump(exclude_unset=True)
@@ -4837,9 +4843,11 @@ def update_todo(todo_id: int, body: TodoUpdate, s: Session = Depends(db)):
     return _todo_dict(t)
 
 
-@app.post("/api/todos/{todo_id}/snooze")
-def snooze_todo(todo_id: int, body: TodoSnooze, s: Session = Depends(db)):
-    t = s.query(Todo).get(todo_id)
+@app.post("/api/todos/{todo_ref}/snooze")
+def snooze_todo(todo_ref: str, body: TodoSnooze, s: Session = Depends(db)):
+    from relay.db.models import resolver_todo
+
+    t = resolver_todo(s, todo_ref)
     if not t:
         raise HTTPException(status_code=404, detail="TODO não encontrado")
     from datetime import timedelta
@@ -4850,9 +4858,11 @@ def snooze_todo(todo_id: int, body: TodoSnooze, s: Session = Depends(db)):
     return _todo_dict(t)
 
 
-@app.delete("/api/todos/{todo_id}")
-def delete_todo(todo_id: int, s: Session = Depends(db)):
-    t = s.query(Todo).get(todo_id)
+@app.delete("/api/todos/{todo_ref}")
+def delete_todo(todo_ref: str, s: Session = Depends(db)):
+    from relay.db.models import resolver_todo
+
+    t = resolver_todo(s, todo_ref)
     if not t:
         raise HTTPException(status_code=404, detail="TODO não encontrado")
     s.delete(t)

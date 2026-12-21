@@ -1,4 +1,5 @@
 import os
+import secrets
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -765,6 +766,7 @@ class Todo(Base):
     __tablename__ = "todos"
 
     id = Column(Integer, primary_key=True)
+    code = Column(String(20), unique=True, index=True)  # código público (ex.: RTD-4821QK)
     text = Column(String(500), nullable=False)
     done = Column(Boolean, default=False, nullable=False)
     sort_order = Column(Integer, default=0)
@@ -787,6 +789,47 @@ class Todo(Base):
 # O campo legado `priority` (LOW/MEDIUM/HIGH/URGENT) vira fallback só para
 # linhas antigas sem número (antes da migração).
 _PRIORIDADE_NUM_FALLBACK = {"URGENT": 1, "HIGH": 2, "MEDIUM": 3, "LOW": 4}
+
+
+_CODIGO_DIGITOS = "0123456789"
+_CODIGO_LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # sem I/O para não confundir com 1/0
+
+
+def gerar_codigo_todo(usados=None) -> str:
+    """Código público do TODO no formato RTD-1234XY (4 dígitos + 2 letras)."""
+    usados = usados or set()
+    for _ in range(1000):
+        sufixo = (
+            "".join(secrets.choice(_CODIGO_DIGITOS) for _ in range(4))
+            + "".join(secrets.choice(_CODIGO_LETRAS) for _ in range(2))
+        )
+        codigo = f"RTD-{sufixo}"
+        if codigo not in usados:
+            return codigo
+    raise RuntimeError("não foi possível gerar um código único para o TODO")
+
+
+def novo_codigo_todo(session) -> str:
+    """Gera um código único consultando os já existentes no banco."""
+    usados = {
+        c for (c,) in session.query(Todo.code).filter(Todo.code.isnot(None)).all()
+    }
+    return gerar_codigo_todo(usados)
+
+
+def resolver_todo(session, ref):
+    """Encontra TODO pelo código público (RTD-XXXXXX) ou pelo id numérico."""
+    if ref is None:
+        return None
+    texto = str(ref).strip()
+    if not texto:
+        return None
+    t = session.query(Todo).filter(Todo.code == texto.upper()).first()
+    if t:
+        return t
+    if texto.isdigit():
+        return session.get(Todo, int(texto))
+    return None
 
 
 def todo_priority_num(t) -> int:
@@ -1005,6 +1048,8 @@ def _run_light_migrations(engine):
             tadds.append("ALTER TABLE todos ADD COLUMN reminded_at DATETIME")
         if "priority_num" not in tcols:
             tadds.append("ALTER TABLE todos ADD COLUMN priority_num INTEGER")
+        if "code" not in tcols:
+            tadds.append("ALTER TABLE todos ADD COLUMN code VARCHAR(20)")
         if tadds:
             with engine.begin() as conn:
                 for stmt in tadds:
@@ -1064,6 +1109,23 @@ def _run_light_migrations(engine):
                             text("UPDATE todos SET priority_num = :n WHERE id = :i"),
                             {"n": int(base) + i + 1, "i": tid},
                         )
+                # Código público de cada TODO (usado por agentes na API).
+                linhas_codigo = conn.execute(text(
+                    "SELECT id, code FROM todos ORDER BY id"
+                )).fetchall()
+                usados = {c for (_id, c) in linhas_codigo if c}
+                for tid, codigo in linhas_codigo:
+                    if codigo:
+                        continue
+                    novo = gerar_codigo_todo(usados)
+                    usados.add(novo)
+                    conn.execute(
+                        text("UPDATE todos SET code = :c WHERE id = :i"),
+                        {"c": novo, "i": tid},
+                    )
+                conn.execute(text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_todos_code ON todos (code)"
+                ))
         except Exception:  # noqa: BLE001
             pass
     if "board_columns" in tables:

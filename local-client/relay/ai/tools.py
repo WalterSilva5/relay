@@ -21,6 +21,7 @@ from relay.db.models import (
     Todo,
     get_session,
     next_todo_priority_num,
+    novo_codigo_todo,
     todo_priority_num,
 )
 
@@ -201,6 +202,7 @@ def create_todo(text: str) -> str:
     try:
         s.add(Todo(
             text=text.strip(),
+            code=novo_codigo_todo(s),
             sort_order=s.query(Todo).count(),
             priority_num=next_todo_priority_num(s),
         ))
@@ -301,7 +303,7 @@ def list_pending_todos() -> str:
         lines = []
         for t in todos:
             due = f" (vence {t.due_at.strftime('%d/%m %H:%M')})" if t.due_at else ""
-            lines.append(f"- [#{todo_priority_num(t)}] {t.text}{due}")
+            lines.append(f"- [#{todo_priority_num(t)}] {t.code or t.id} {t.text}{due}")
         return "\n".join(lines)
     finally:
         s.close()

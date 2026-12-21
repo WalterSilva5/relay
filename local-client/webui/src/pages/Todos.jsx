@@ -282,6 +282,19 @@ export default function Todos() {
       ),
     },
     {
+      key: 'code',
+      header: <span title={t('Código do TODO (use na API)')}>{t('Código')}</span>,
+      width: 'w-28',
+      render: (td) => (
+        <span
+          className="font-mono text-xs text-fg-muted"
+          title={t('Código do TODO (use na API)')}
+        >
+          {td.code || `#${td.id}`}
+        </span>
+      ),
+    },
+    {
       key: 'text',
       header: t('Pendência'),
       render: (td) => (
@@ -305,7 +318,7 @@ export default function Todos() {
     {
       key: 'recurrence',
       header: t('Recorrência'),
-      width: 'w-32',
+      width: 'w-44',
       render: (td) => (
         <div title={t('Recorrência')}>
           <Select
@@ -424,7 +437,7 @@ export default function Todos() {
             onKeyDown={(e) => e.key === 'Enter' && onAdd()}
           />
         </div>
-        <div className="w-32" title={t('Recorrência')}>
+        <div className="w-44" title={t('Recorrência')}>
           <Select
             ariaLabel={t('Recorrência')}
             value={recurrence}

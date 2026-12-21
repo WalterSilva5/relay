@@ -446,12 +446,13 @@ def criar_itens(session, itens: list[dict], *, dia: str | None = None,
     TODO vence em `dia` HH:MM; sem horário, vence no fim do dia (23:59) e é
     marcado com `semhora=1` para não exibir hora na lista.
     """
-    from relay.db.models import Todo, next_todo_priority_num
+    from relay.db.models import Todo, gerar_codigo_todo, next_todo_priority_num
 
     dia = dia or hoje_iso()
     criados = []
     base = session.query(Todo).count()
     proximo_num = next_todo_priority_num(session)
+    usados = {c for (c,) in session.query(Todo.code).filter(Todo.code.isnot(None)).all()}
     for i, item in enumerate(itens or []):
         if not isinstance(item, dict):
             continue
@@ -472,8 +473,11 @@ def criar_itens(session, itens: list[dict], *, dia: str | None = None,
         if numero is None or numero < 1:
             numero = proximo_num
         proximo_num = max(proximo_num, numero + 1)
+        codigo_todo = gerar_codigo_todo(usados)
+        usados.add(codigo_todo)
         t = Todo(
             text=texto[:500],
+            code=codigo_todo,
             sort_order=base + i,
             due_at=due,
             priority="HIGH" if fonte == "ontem" and item.get("urgent") else "MEDIUM",
@@ -495,6 +499,7 @@ def item_dict(t) -> dict:
 
     return {
         "id": t.id,
+        "code": t.code or "",
         "date": t.due_at.date().isoformat() if t.due_at else "",
         "time": _hora_do_todo(t),
         "text": t.text,

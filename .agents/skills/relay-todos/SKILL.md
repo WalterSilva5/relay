@@ -9,7 +9,8 @@ A tela `/todos` tem tres abas: **TODOs**, **Para Hoje** e **Nota do dia** (a ant
 
 ## Modelo do TODO (fonte unica)
 
-- `id`, `text`, `done`, `priorityNum` (inteiro >= 1, 1 = mais alta; **varios itens podem ter o mesmo numero**)
+- `id` (numerico interno) e `code` publico no formato `RTD-1234XY` (4 digitos + 2 letras, unico, exibido na tela); use o `code` para ajustar itens pela API.
+- `text`, `done`, `priorityNum` (inteiro >= 1, 1 = mais alta; **varios itens podem ter o mesmo numero**)
 - `dueAt` (ISO local, "horario de entrega"), `recurrence` (`NONE|DAILY|WEEKLY|MONTHLY`)
 - `projectId`, `tags` (ex.: `para-hoje`), `notes` (`origem=<board|todo|ontem|manual|pr>[;semhora=1]`)
 - `snoozedUntil`, `createdAt`, `completedAt`
@@ -30,15 +31,22 @@ curl -s "http://127.0.0.1:9777/api/todos/unassigned"  # sem projeto
 # criar (priorityNum opcional; vazio = proximo; o mesmo numero pode repetir)
 curl -s -X POST "http://127.0.0.1:9777/api/todos" -H 'Content-Type: application/json' -d '{"text":"Revisar PR 123","priorityNum":1,"dueAt":"2026-12-21T14:00:00","tags":"para-hoje","notes":"origem=manual"}'
 
+# buscar um TODO pelo codigo publico (ou id numerico)
+curl -s "http://127.0.0.1:9777/api/todos/RTD-4821QK"
+
 # editar (inclusive priorityNum, done, dueAt, recurrence, projectId, tags, notes)
-curl -s -X PATCH "http://127.0.0.1:9777/api/todos/1" -H 'Content-Type: application/json' -d '{"priorityNum":2}'
-curl -s -X PATCH "http://127.0.0.1:9777/api/todos/1" -H 'Content-Type: application/json' -d '{"done":true}'
+# todas as rotas aceitam o code (RTD-XXXXXX) ou o id numerico no mesmo lugar
+curl -s -X PATCH "http://127.0.0.1:9777/api/todos/RTD-4821QK" -H 'Content-Type: application/json' -d '{"priorityNum":2}'
+curl -s -X PATCH "http://127.0.0.1:9777/api/todos/RTD-4821QK" -H 'Content-Type: application/json' -d '{"done":true}'
 
 # adiar, remover, limpar concluidos
-curl -s -X POST "http://127.0.0.1:9777/api/todos/1/snooze" -H 'Content-Type: application/json' -d '{"minutes":10}'
-curl -s -X DELETE "http://127.0.0.1:9777/api/todos/1"
+curl -s -X POST "http://127.0.0.1:9777/api/todos/RTD-4821QK/snooze" -H 'Content-Type: application/json' -d '{"minutes":10}'
+curl -s -X DELETE "http://127.0.0.1:9777/api/todos/RTD-4821QK"
 curl -s -X POST "http://127.0.0.1:9777/api/todos/clear-completed"
 ```
+
+- `code` e gerado automaticamente (formato `RTD-1234XY`), nunca muda no PATCH e aparece na lista de TODOs e nos cards do Para Hoje. `?q=` tambem busca por `code`.
+- `/api/todos/pending`, `/summary` e `/unassigned` retornam `code` em cada item.
 
 - Concluir TODO recorrente reagenda para a proxima ocorrencia em vez de marcar `done`.
 - `POST /api/todos` sem `priorityNum` -> proximo numero; `PATCH {"priorityNum": n}` troca mantendo o item.
@@ -63,13 +71,13 @@ curl -s "http://127.0.0.1:9777/api/today/items"
 curl -s "http://127.0.0.1:9777/api/today/items?date=2026-12-21"
 curl -s "http://127.0.0.1:9777/api/today/due"      # horario chegou e nao foi feito
 curl -s -X POST "http://127.0.0.1:9777/api/today/items" -H 'Content-Type: application/json' -d '{"text":"Ligar para DBA","time":"15:30"}'
-curl -s -X PATCH "http://127.0.0.1:9777/api/today/items/1" -H 'Content-Type: application/json' -d '{"priorityNum":1,"time":"16:00","done":false}'
-curl -s -X DELETE "http://127.0.0.1:9777/api/today/items/1"
+curl -s -X PATCH "http://127.0.0.1:9777/api/today/items/RTD-4821QK" -H 'Content-Type: application/json' -d '{"priorityNum":1,"time":"16:00","done":false}'
+curl -s -X DELETE "http://127.0.0.1:9777/api/today/items/RTD-4821QK"
 ```
 
 - Item sem horario vence 23:59 (`notes` contem `semhora=1`); com horario vira lembrete (`notify-send` + aviso no app).
 - Se o remoto falhar/timeout/sem `az`, `remote.ok=false` e o briefing continua com dados locais.
-- `/api/today/items/{id}` e `/api/todos/{id}` apontam para o mesmo TODO (mesmo `id`); nao existe mais tabela separada `today_items`.
+- `/api/today/items/{code}` e `/api/todos/{code}` apontam para o mesmo TODO (aceitam `code` ou `id` numerico); nao existe mais tabela separada `today_items`.
 
 ## Nota do dia e fechamento
 
@@ -78,7 +86,8 @@ curl -s -X DELETE "http://127.0.0.1:9777/api/today/items/1"
 
 ## Boas praticas para agentes
 
-- Antes de sugerir plano/prioridades, ler `GET /api/today/items` e `GET /api/todos?done=false`.
+- Antes de sugerir plano/prioridades, ler `GET /api/today/items` e `GET /api/todos?done=false` (cada item traz `code`).
+- Para ajustar um item existente use o `code` (`RTD-XXXXXX`) na rota; confirme o codigo antes de alterar.
 - Numerar prioridades com `priorityNum` inteiro >= 1; repetir o numero apenas quando realmente empatar.
 - Confirmar com o usuario antes de escrever/altear TODOs quando o pedido nao for explicito.
 - Para tarefas do board (cards), usar `relay-task-workflow`/`relay-api-agent`; TODO nao e card.
