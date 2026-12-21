@@ -23,12 +23,24 @@ const RECURRENCES = [
   ['MONTHLY', 'Mensal'],
 ]
 
-// ISO local (sem fuso) para o input datetime-local (também usado para exibir)
+// ISO local (sem fuso) para os inputs de data/hora (também usados para exibir)
 function toLocalInput(iso) {
   if (!iso) return ''
   const d = new Date(iso)
   const pad = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function toLocalDate(iso) {
+  return toLocalInput(iso).slice(0, 10)
+}
+
+function toLocalTime(iso) {
+  return toLocalInput(iso).slice(11, 16)
+}
+
+function hojeLocal() {
+  return toLocalInput(new Date().toISOString()).slice(0, 10)
 }
 
 function fmtWhen(iso) {
@@ -238,7 +250,8 @@ export default function Todos() {
   const [text, setText] = useState('')
   const [priorityNum, setPriorityNum] = useState('')
   const [recurrence, setRecurrence] = useState('NONE')
-  const [dueAt, setDueAt] = useState('')
+  const [dueDate, setDueDate] = useState('')
+  const [dueTime, setDueTime] = useState('')
   const [sort, setSort] = useState({ key: 'priority', direction: 'asc' })
   const [error, setError] = useState('')
 
@@ -256,11 +269,16 @@ export default function Todos() {
   const onAdd = async () => {
     if (!text.trim()) return
     try {
-      const payload = { text: text.trim(), recurrence, dueAt: dueAt || null }
+      const payload = {
+        text: text.trim(),
+        recurrence,
+        dueAt: dueDate ? `${dueDate}T${dueTime || '23:59'}` : null,
+      }
       if (priorityNum.trim()) payload.priorityNum = parseInt(priorityNum, 10)
       await addTodo(payload)
       setText('')
-      setDueAt('')
+      setDueDate('')
+      setDueTime('')
       setPriorityNum('')
       setRecurrence('NONE')
       setError('')
@@ -314,10 +332,10 @@ export default function Todos() {
   }
 
   const dir = sort.direction === 'desc' ? -1 : 1
-  const dueTime = (td) => (td.dueAt ? new Date(td.dueAt).getTime() : null)
+  const dueTimestamp = (td) => (td.dueAt ? new Date(td.dueAt).getTime() : null)
   const compareDue = (a, b, direction = 1) => {
-    const da = dueTime(a)
-    const db = dueTime(b)
+    const da = dueTimestamp(a)
+    const db = dueTimestamp(b)
     if (da === null && db === null) return 0
     if (da === null) return 1
     if (db === null) return -1
@@ -426,21 +444,43 @@ export default function Todos() {
       key: 'due',
       sortable: true,
       header: t('Entrega'),
-      width: 'w-48',
+      width: 'w-72',
       render: (td) => {
         const overdue = !td.done && td.dueAt && new Date(td.dueAt).getTime() <= now
         const tone = dueTone(td.dueAt, td.done)
-        const label = overdue ? t('Vencido') : t('Horário de entrega (opcional)')
+        const data = toLocalDate(td.dueAt)
+        const hora = toLocalTime(td.dueAt)
+        const title = overdue ? t('Vencido') : tone === 'danger' ? t('Entrega em até 1 dia') : tone === 'warning' ? t('Entrega em até 4 dias') : tone === 'info' ? t('Entrega em mais de 4 dias') : t('Horário de entrega (opcional)')
         return (
-          <Input
-            size="sm"
-            type="datetime-local"
-            tone={tone}
-            title={overdue ? t('Vencido') : tone === 'danger' ? t('Entrega em até 1 dia') : tone === 'warning' ? t('Entrega em até 4 dias') : t('Entrega em mais de 4 dias')}
-            aria-label={label}
-            value={toLocalInput(td.dueAt)}
-            onChange={(e) => onEdit(td.id, { dueAt: e.target.value || null })}
-          />
+          <div className="flex items-center gap-1.5">
+            <Input
+              size="sm"
+              type="date"
+              tone={tone}
+              className="w-36"
+              title={title}
+              aria-label={t('Data de entrega')}
+              value={data}
+              onChange={(e) => {
+                const v = e.target.value
+                if (!v) onEdit(td.id, { dueAt: null })
+                else onEdit(td.id, { dueAt: `${v}T${hora || '23:59'}` })
+              }}
+            />
+            <Input
+              size="sm"
+              type="time"
+              tone={tone}
+              className="w-24"
+              title={title}
+              aria-label={t('Hora de entrega')}
+              value={hora}
+              onChange={(e) => {
+                const v = e.target.value || '23:59'
+                onEdit(td.id, { dueAt: `${data || hojeLocal()}T${v}` })
+              }}
+            />
+          </div>
         )
       },
     },
@@ -609,13 +649,26 @@ export default function Todos() {
             options={recurrenceOptions}
           />
         </div>
-        <div className="w-48">
+        <div className="w-40">
           <Input
-            type="datetime-local"
-            title={t('Horário de entrega (opcional)')}
-            aria-label={t('Horário de entrega (opcional)')}
-            value={dueAt}
-            onChange={(e) => setDueAt(e.target.value)}
+            type="date"
+            title={t('Data de entrega (opcional)')}
+            aria-label={t('Data de entrega')}
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+          />
+        </div>
+        <div className="w-28">
+          <Input
+            type="time"
+            title={t('Hora de entrega (opcional)')}
+            aria-label={t('Hora de entrega')}
+            value={dueTime}
+            onChange={(e) => {
+              const v = e.target.value
+              setDueTime(v)
+              if (v && !dueDate) setDueDate(hojeLocal())
+            }}
           />
         </div>
         <Button onClick={onAdd}>{t('Adicionar')}</Button>

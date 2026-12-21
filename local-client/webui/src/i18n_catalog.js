@@ -2,6 +2,10 @@
 // Idioma-fonte é o português (entradas ausentes caem no próprio texto).
 export const CATALOG = {
   en: {
+  "Data de entrega": "Delivery date",
+  "Data de entrega (opcional)": "Delivery date (optional)",
+  "Hora de entrega": "Delivery time",
+  "Hora de entrega (opcional)": "Delivery time (optional)",
   "Detalhes": "Details",
   "Detalhes — {codigo}": "Details — {codigo}",
   "Salvar detalhes": "Save details",

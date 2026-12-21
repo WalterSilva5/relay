@@ -4837,6 +4837,11 @@ def update_todo(todo_ref: str, body: TodoUpdate, s: Session = Depends(db)):
         t.notes = body.notes or None
     if "dueAt" in data:
         t.due_at = _parse_dt(body.dueAt)
+        # Ao definir data+hora explicitamente, deixa de ser "sem horário"
+        if body.dueAt and t.notes and "semhora=1" in t.notes:
+            partes = [p.strip() for p in t.notes.split(";")
+                      if p.strip() and p.strip() != "semhora=1"]
+            t.notes = ";".join(partes) or None
         t.snoozed_until = None  # reagendou: limpa o adiamento
         t.reminded_at = None    # novo horário: volta a lembrar
     if body.done is False:
