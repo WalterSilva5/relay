@@ -2,6 +2,12 @@
 // Idioma-fonte é o português (entradas ausentes caem no próprio texto).
 export const CATALOG = {
   en: {
+  "Prioridades: {lista}": "Priorities: {lista}",
+  "{com} com horário · {sem} sem horário": "{com} with time · {sem} without time",
+  "{n} pendência(s) de dias anteriores": "{n} pending item(s) from previous days",
+  "Foco recomendado": "Recommended focus",
+  "TODOs em aberto hoje — por prioridade ({n}):": "Open TODOs today — by priority ({n}):",
+  "Pendências de dias anteriores ({n}):": "Previous days' pending items ({n}):",
   "Objetivo do dia": "Day goal",
   "Fechados hoje": "Done today",
   "Em aberto hoje": "Open today",

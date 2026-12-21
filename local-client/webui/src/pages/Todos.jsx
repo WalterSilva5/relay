@@ -159,6 +159,44 @@ function NotaDoDia() {
 
 const TABS = ['todos', 'hoje', 'nota']
 
+function ordenarPorPrioridade(a, b) {
+  const pa = a.priorityNum ?? 9999
+  const pb = b.priorityNum ?? 9999
+  if (pa !== pb) return pa - pb
+  const ta = a.time || '99:99'
+  const tb = b.time || '99:99'
+  if (ta !== tb) return ta.localeCompare(tb)
+  return (a.id ?? 0) - (b.id ?? 0)
+}
+
+function limparTituloObjetivo(texto) {
+  let s = String(texto || '').trim()
+  // tira prefixos de etiqueta/código do card para soar como objetivo do dia
+  s = s.replace(/^(?:\[[^\]]+\]\s*)+/, '')
+  s = s.replace(/^[A-Z]{2,}-\d+\s+/, '')
+  if (/^[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]/.test(s)) {
+    s = s[0].toLowerCase() + s.slice(1)
+  }
+  return s
+}
+
+function textoObjetivo(itens) {
+  if (!itens.length) return ''
+  const clausulas = itens.map((item, i) => {
+    const texto = limparTituloObjetivo(item.text)
+    let quando
+    if (itens.length === 1) quando = ' no decorrer do dia'
+    else if (i === 0) quando = ' no início do dia'
+    else if (i === itens.length - 1) quando = ' no decorrer do dia'
+    else quando = ' na sequência'
+    return `${texto}${quando}`
+  })
+  const frase = clausulas.length === 1
+    ? clausulas[0]
+    : `${clausulas.slice(0, -1).join(', ')} e ${clausulas[clausulas.length - 1]}`
+  return `${frase.charAt(0).toUpperCase()}${frase.slice(1)}.`
+}
+
 function resumoDoDia(hoje) {
   const itens = hoje?.items || []
   const anteriores = hoje?.pendingPrevious || []
@@ -167,6 +205,7 @@ function resumoDoDia(hoje) {
   const agora = new Date().toTimeString().slice(0, 5)
   const atrasadosHoje = abertos.filter((i) => i.time && i.time <= agora)
   const atrasados = anteriores.length + atrasadosHoje.length
+  const abertosOrdenados = [...abertos].sort(ordenarPorPrioridade)
 
   let objetivo = ''
   if (!itens.length) {
@@ -174,33 +213,15 @@ function resumoDoDia(hoje) {
   } else if (!abertos.length) {
     objetivo = tf('Todos os {n} TODOs de hoje foram concluídos. Dia livre para o próximo foco.', { n: itens.length })
   } else {
-    const foco = [...abertos].sort((a, b) => {
-      const pa = a.priorityNum ?? 9999
-      const pb = b.priorityNum ?? 9999
-      if (pa !== pb) return pa - pb
-      const ta = a.time || '99:99'
-      const tb = b.time || '99:99'
-      if (ta !== tb) return ta.localeCompare(tb)
-      return a.id - b.id
-    })[0]
-    const base = fechados.length
-      ? tf('Concluir os {n} TODOs restantes de hoje ({feitos} de {total} já feitos)', {
-          n: abertos.length, feitos: fechados.length, total: itens.length,
-        })
-      : tf('Concluir os {n} TODOs de hoje', { n: abertos.length })
-    const codigo = foco.code || `#${foco.id}`
-    objetivo = `${base} — ${tf('foco: #{prio} {codigo} {texto}', {
-      prio: foco.priorityNum ?? '—',
-      codigo,
-      texto: foco.text,
-    })}${atrasados ? ` · ${tf('{n} atrasado(s)', { n: atrasados })}` : ''}.`
+    // Texto simples: os 3 TODOs mais prioritários de hoje em sequência.
+    objetivo = textoObjetivo(abertosOrdenados.slice(0, 3))
   }
 
   return {
     objetivo,
+    atrasados,
     abertos: abertos.length,
     fechados: fechados.length,
-    atrasados,
     total: itens.length,
     pct: itens.length ? Math.round((fechados.length / itens.length) * 100) : 0,
   }
@@ -455,9 +476,9 @@ export default function Todos() {
                 <span className="grid h-control-lg w-control-lg shrink-0 place-items-center rounded-full bg-accent-soft text-accent">
                   <Icon name="target" size={18} />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{t('Objetivo do dia')}</p>
-                  <p className="mt-0.5 text-sm font-medium text-fg">{r.objetivo}</p>
+                  <p className="mt-0.5 break-words text-sm font-medium text-fg">{r.objetivo}</p>
                 </div>
               </div>
             </Card>
