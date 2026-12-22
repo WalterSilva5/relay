@@ -1,89 +1,88 @@
 # Prints para os READMEs
 
-Este diretório contém as capturas atuais do app **Electron** (shell + web UI
+Este diretório contém as capturas atuais do app (shell Tauri/Electron + web UI
 React). As imagens antigas da GUI Qt continuam em
 `local-client/docs/screenshots/` apenas como referência histórica — não
 representam mais a UI principal.
 
-## Estado atual (30/11/2026)
+## Estado atual (22/12/2026)
 
-- Os 5 prints essenciais foram recapturados do app Electron empacotado
-  (1440×900, **tema desk dark**, **workspace Exemplo / projeto Portal do Cliente — DEMO**)
-  e já são usados em `README.md` e `README.en.md`.
-- A captura reflete o **tema Polymarket Desk**: dark navy, verde de ação, números
-  mono, rótulos uppercase e painéis densos. O menu mantém **Board primeiro**.
-- O Electron limpa o cache da UI a cada boot; se uma janela antiga continuar
-  aberta, feche pela bandeja (**Sair**) e abra de novo antes de capturar.
+- Os **8 prints** foram recapturados do app rodando com o workspace
+  **Exemplo** / projeto **Portal do Cliente (DEMO)**, em **1440×900** e tema
+  **dark** (Polymarket Desk). **Nenhum dado do workspace GAV aparece nas
+  imagens** — os TODOs, tarefas, pessoas, reuniões e reviews são fictícios.
+- O workspace Exemplo foi populado com TODOs de demonstração (abertos, um
+  fechado hoje, um fechado há 12 dias para o filtro de antigos e um atrasado de
+  ontem), com prioridade numérica, códigos `RTD-XXXXXX` e detalhes.
+- Antes de capturar, o briefing do dia do projeto DEMO foi marcado como visto
+  e os endpoints de notificação/lembretes (`/api/todos/pending`,
+  `/api/reminders/due`, `/api/coach/*`) foram interceptados com lista vazia
+  para os cards flutuantes não cobrirem as telas.
+- O tema dark foi forçado no DOM da página de captura; o workspace ativo foi
+  restaurado para GAV e o app reiniciado ao final.
 
 ## Padrão de captura
 
 | Item | Valor |
 |---|---|
-| Resolução | **1440×900** (janela do app nesse tamanho; sem barras do sistema) |
-| Tema | **dark** (padrão do desk); claro opcional com sufixo `-light` |
-| Formato | PNG otimizado, mesmo nome do arquivo da tabela abaixo |
-| Conteúdo | **workspace Exemplo**, projeto **Portal do Cliente (DEMO)**; tarefas, pessoas, reunião e review fictícios, sem dados reais/sensíveis |
+| Resolução | **1440×900** (sem barras do sistema) |
+| Tema | **dark** (Polymarket Desk) |
+| Formato | PNG, mesmo nome do arquivo da tabela abaixo |
+| Conteúdo | **workspace Exemplo**, projeto **Portal do Cliente (DEMO)**; dados fictícios, **nunca GAV** |
 | Onde salvar | `docs/prints/` (este diretório) |
 
-Como abrir o app para capturar:
+## Prints atuais
 
-```bash
-# caminho principal (Electron) — use o build local atualizado
-RELAY_ELECTRON_ARGS="--remote-debugging-port=9222" ./electron/relay-electron.sh
-
-# alternativa no navegador (mesma API/web UI)
-cd local-client && ./run-web.sh   # http://127.0.0.1:9777/
-
-# shell Tauri (mesma UI; ainda em migração)
-cd desktop-tauri && ./relay-tauri.sh
-```
-
-## Os 5 prints essenciais
-
-| # | Arquivo | Tela / rota | Estado que deve exibir |
+| # | Arquivo | Tela / rota | O que mostra |
 |---|---|---|---|
-| 1 | `dashboard.png` | `/dashboard` | Workspace Exemplo com KPIs em mono (26 tarefas, 7 entregues, lead/cycle de 144h), digest, atividade recente e projeto Portal do Cliente. Tema desk dark, título com marcador verde. |
-| 2 | `board.png` | `/board/<projectId>` | Board do projeto Portal do Cliente (DEMO) no tema desk: sprint 12 ativa, colunas populadas, cards densos com prioridade, labels, avatar, sprint e responsável; botão primário verde. |
-| 3 | `metricas.png` | `/metricas` | KPIs do workspace Exemplo em mono, throughput semanal e distribuição por tipo/prioridade, no tema desk dark. |
-| 4 | `reviews-pr.png` | `/reviews-pr` | Review fictício do PR #128 (`portal/web`, autoria Ana Souza), com veredito “Aprovar com sugestões” e status Rascunho, além dos cards de pasta de destino e novo review. |
-| 5 | `reunioes.png` | `/reunioes` | Duas reuniões fictícias: “Daily de produto — 25/11” (contexto do projeto, com resumo/seções) e “Workshop: descoberta de melhorias”, no tema desk dark. |
+| 1 | `dashboard.png` | `/dashboard` | Abas Visão geral / Métricas do workspace, KPIs, digest, bullet list, relatórios do dia, uso de IA e projetos. |
+| 2 | `board.png` | `/board/1` | Board do Portal do Cliente (DEMO), sprint ativa, colunas populadas e cards densos. |
+| 3 | `roadmap.png` | `/board/1` (aba Roadmap) | Mapa mental/fluxograma SVG: projeto → Módulos, Fases, Marcos e Próximos. |
+| 4 | `todos.png` | `/todos` | Objetivo do dia em texto simples, métricas (fechados/em aberto/atrasados/total), tabela com códigos, prioridade colorida, detalhes, data+hora de entrega e filtro de fechados antigos. |
+| 5 | `para-hoje.png` | `/todos?tab=hoje` | Itens de hoje com horário, prioridade, detalhes e pendências anteriores. |
+| 6 | `metricas.png` | `/dashboard?tab=metricas` | Métricas do workspace: throughput semanal, por tipo/prioridade e por projeto. |
+| 7 | `reviews-pr.png` | `/reviews?tab=pr` | Aba de Reviews de PR (tela única Reviews com abas Semanais/PRs), com review fictício e pasta de destino. |
+| 8 | `reunioes.png` | `/reunioes` | Reuniões fictícias com resumo/seções e fluxo de gravação. |
 
 ## Checklist antes de publicar
 
-- [x] Os 5 arquivos existem em `docs/prints/` com os nomes da tabela.
-- [x] Nenhum dado sensível visível (projeto/workspace de demonstração).
-- [x] Janela em 1440×900, tema desk dark, sem notificações ou overlays do sistema.
-- [x] READMEs atualizados para exibir as imagens atuais e remover a nota de “capturas pendentes”.
+- [x] Os 8 arquivos existem em `docs/prints/` com os nomes da tabela.
+- [x] Nenhum dado do workspace GAV (ou real) visível — workspace Exemplo / DEMO.
+- [x] Janela em 1440×900, tema dark, sem notificações ou overlays flutuantes.
+- [x] READMEs (PT/EN) atualizados com as imagens novas e a data 22/12/2026.
 - [ ] Imagens antigas da GUI Qt removidas de `local-client/docs/screenshots/` (mantidas por histórico).
 
 ## Dados de demonstração
 
-Os prints usam o workspace **Exemplo** (criado localmente fora do repositório) e o
-projeto **Portal do Cliente** (`DEMO`). Ele contém 26 tarefas fictícias em 12
-colunas, duas sprints, labels, quatro pessoas, duas reuniões e um review de PR.
-Nenhum dado real do workspace GAV entra nos prints.
-
-Ao terminar a captura, volte o workspace ativo para **GAV** (`POST
-/api/workspaces/active` com `{"id":"gav"}`) e reinicie o app. O workspace Exemplo
-permanece disponível para recapturas futuras.
+O workspace **Exemplo** (fora do repositório, em `~/.relay/workspaces/exemplo`)
+tem o projeto **Portal do Cliente** (`DEMO`) com 26 tarefas fictícias, duas
+sprints, labels, quatro pessoas, duas reuniões e um review de PR. Em 22/12/2026
+foram adicionados 8 TODOs de demonstração (4 abertos hoje, 1 fechado hoje, 1
+fechado há 12 dias, 1 futuro e 1 atrasado de ontem). Nenhum dado real do
+workspace GAV entra nos prints.
 
 ## Como recapturar
 
 ```bash
-# 1. build da web UI e sincronização com o pacote Electron
+# 1. build da web UI e sincronização com o pacote
 cd local-client/webui && npm run build && cd ../..
 ./electron/sync-webui.sh
 
-# 2. app com CDP, prints em 1440×900
+# 2. app com CDP em 1440×900 (tema dark; workspace Exemplo ativo)
 RELAY_ELECTRON_ARGS="--remote-debugging-port=9222" ./electron/relay-electron.sh
 python3 local-client/webui/scripts/ui-shot.py \
-  /dashboard,/board,/metricas,/reunioes,/reviews-pr /tmp/ui-prints 1440 6
+  /dashboard,/board/1,/todos,/todos?tab=hoje,/dashboard?tab=metricas,/reviews?tab=pr,/reunioes \
+  /tmp/ui-prints 1440 6
+
+# roadmap exige clique na aba (o ui-shot só navega por rota)
+# capturar /board/1 + clicar em "Roadmap" via CDP e salvar como roadmap.png
+
 cp /tmp/ui-prints/1440/*.png docs/prints/
+# restaurar o workspace ativo para GAV e reiniciar o app
 ```
 
-O script usa CDP (`Page.captureScreenshot`) após navegar para cada rota. Em
-janela oculta, finalize as transições CSS com
-`document.getAnimations().forEach(a => a.finish())` antes do print. Se o app
-estiver empacotado, rode `./electron/sync-webui.sh` antes de abrir; o Electron
-também limpa o cache HTTP/service worker no boot. O Tauri usa o mesmo
-`webui-dist` e o mesmo sidecar; valide o tema nele antes de trocar o padrão.
+Antes de capturar: marque o briefing do dia como visto
+(`POST /api/today/briefing/seen` com `{"projectId":1}`) e intercepte/oculte os
+cards flutuantes (`/api/todos/pending`, `/api/reminders/due`, `/api/coach/*`)
+para não aparecerem nos prints. Ao terminar, volte o workspace ativo para GAV
+(`POST /api/workspaces/active` com `{"id":"gav"}`) e reinicie o app.

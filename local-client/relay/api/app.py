@@ -97,6 +97,18 @@ async def _log_erros_api(request, call_next):
     return resposta
 
 
+# Respostas da API nunca devem ser servidas do cache do WebView/navegador:
+# ao trocar de workspace o frontend recarrega e precisa ver os dados do
+# workspace novo (não os do anterior guardados em cache HTTP).
+@app.middleware("http")
+async def _api_sem_cache(request, call_next):
+    resposta = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        resposta.headers["Cache-Control"] = "no-store"
+        resposta.headers["Pragma"] = "no-cache"
+    return resposta
+
+
 # ---------------------------------------------------------------------------
 # Fronteira de confiança: bloqueia site externo lendo as APIs sensíveis.
 #
@@ -5391,14 +5403,29 @@ def list_workspaces_ep():
 
 @app.post("/api/workspaces/active")
 def set_active_workspace_ep(body: dict):
-    from relay.config import get_workspace_db_path, set_active_workspace
+    from relay.config import (
+        _invalidate_ai_caches, get_active_workspace_id,
+        get_workspace_db_path, list_workspaces, set_active_workspace,
+    )
     from relay.db.models import switch_db
-    from relay.config import _invalidate_ai_caches
     ws_id = body.get("id")
     if not ws_id:
         raise HTTPException(status_code=400, detail="id é obrigatório")
+    validos = {w.get("id") for w in list_workspaces()}
+    if ws_id not in validos:
+        raise HTTPException(status_code=404, detail="Workspace não encontrado")
+    anterior = get_active_workspace_id()
+    # Troca o banco antes de gravar o workspace ativo: se abrir o novo banco
+    # falhar, o app continua no workspace anterior (sem misturar dados).
+    try:
+        switch_db(get_workspace_db_path(ws_id))
+    except Exception as e:  # noqa: BLE001
+        try:
+            switch_db(get_workspace_db_path(anterior))
+        except Exception:  # noqa: BLE001
+            pass
+        raise HTTPException(status_code=500, detail=f"Não foi possível abrir o workspace: {e}")
     set_active_workspace(ws_id)
-    switch_db(get_workspace_db_path(ws_id))
     # A IA é configurada por workspace: o modelo/CLI em cache é do anterior.
     _invalidate_ai_caches()
     # Relatórios do dia do workspace recém-ativado (se ainda não rodaram).

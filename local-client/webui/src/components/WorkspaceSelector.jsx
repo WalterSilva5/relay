@@ -26,12 +26,16 @@ export default function WorkspaceSelector() {
   }, []);
 
   const handleChange = async (id) => {
+    const anterior = active;
     setActive(id);
     try {
       await setActiveWorkspace(id);
+      // Recarrega a aplicação inteira para descartar todo estado em memória
+      // (listas, TODOs, métricas) e buscar somente os dados do workspace novo.
       window.location.reload();
     } catch (err) {
       console.error('Failed to set active workspace', err);
+      setActive(anterior);
     }
   };
 

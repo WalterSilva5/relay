@@ -12,8 +12,8 @@ O Relay é uma ferramenta local para desenvolvedores que querem organizar seu tr
 
 O produto tem duas camadas (ver [ADR-0001](docs/adr/0001-electron-unificacao.md)):
 
-- **Electron** (`electron/`) — shell fino: janela, tray, instância única, autostart, atalho global, notificações, captura de tela e auto-update. Não reimplementa produto.
-- **Python** (`local-client/`) — dono da API, do SQLite, do assistente, da transcrição (parec + faster-whisper), do sync Obsidian e do backup. Roda como sidecar do Electron ou sozinho (headless).
+- **Tauri v2** (`desktop-tauri/`) — shell desktop principal; **Electron** (`electron/`) é o fallback: janela, tray, instância única, autostart, atalho global, notificações e auto-update. Nenhum dos dois reimplementa produto.
+- **Python** (`local-client/`) — dono da API, do SQLite, do assistente, da transcrição (parec + faster-whisper), do sync Obsidian/LAN e do backup. Roda como sidecar do shell ou sozinho (headless).
 
 ### Principais diferenciais
 
@@ -21,7 +21,10 @@ O produto tem duas camadas (ver [ADR-0001](docs/adr/0001-electron-unificacao.md)
 - **Assistente**: agente de IA interno (LangGraph) com provedor configurável (LM Studio, opencode) que age sobre o board
 - **Cronista**: grava reuniões/estudos, transcreve local com Whisper e resume com IA (ex-projeto wsi-cronista integrado)
 - **API para agentes**: agentes de IA criam tarefas, movem no board, registram code reviews e geram relatórios — tudo via REST
-- **Skills prontas**: 17 skills instaláveis que ensinam agentes a usar o Relay
+- **Skills prontas**: 18 skills instaláveis que ensinam agentes a usar o Relay (inclui `relay-todos`)
+- **TODOs com foco no dia**: prioridade numérica, códigos `RTD-XXXXXX`, detalhes, Para Hoje, lembretes e nota do dia no mesmo lugar
+- **Lembretes e rotina**: lembretes por horário (almoço, finalização do dia), fechamento guiado do dia e notificações com resumo dos TODOs
+- **Sincronização LAN**: espelhe o workspace entre computadores da mesma rede, com descoberta automática, senha por computador e backup antes de sobrescrever
 - **Workspaces isolados**: cada workspace tem seu próprio banco, permitindo separar projetos pessoais de profissionais
 - **Obsidian sync**: sincroniza notas diárias e tarefas com seu vault do Obsidian
 - **Pomodoro integrado (GUI PySide legada)**: timer no Dashboard para sessões de foco
@@ -37,17 +40,17 @@ Três caminhos, em ordem de prioridade:
 | **API + web no navegador** | principal para headless/servidor | `cd local-client && ./run-web.sh` |
 | **GUI PySide6** | legado em transição | `cd local-client && ./run.sh` (ou `python -m relay`) |
 
-### 1. Electron (caminho principal)
+### 1. Shell desktop (Tauri v2 principal · Electron fallback)
 
 ```bash
 # 1ª vez: cria o .venv, instala as deps Python e builda a web UI
 cd local-client && ./install.sh
 
-# 1ª vez: instala o shell
-cd ../electron && npm install
+# Tauri v2 (principal)
+cd ../desktop-tauri && npm install && ./relay-tauri.sh
 
-# rodar
-npm run dev
+# Electron (fallback)
+cd ../electron && npm install && npm run dev
 ```
 
 Sem `ELECTRON_URL` e sem servidor rodando, o `npm run dev` sobe o sidecar Python sozinho a partir do `.venv` de dev. Para apontar a um servidor ou ao vite já rodando:
@@ -158,30 +161,45 @@ O agente deve:
 
 ## Funcionalidades
 
-### Meu Dia (home)
-Tela principal com notas diárias em markdown, template pre-configurado, geração de relatório automático com resumo de atividades, e sincronização com Obsidian vault. Date picker com calendário popup para navegar entre dias. Inclui dica de prompt para que agentes de IA gerem o resumo via skill.
+### TODOs, Para Hoje e Nota do dia (`/todos`)
+A antiga tela "Meu Dia" foi integrada aqui; `/todos` é a central do dia de trabalho, com 3 abas:
+- **TODOs**: lista ordenável por **prioridade** (`priorityNum` inteiro ≥ 1; menor vem primeiro; o mesmo número pode repetir em vários itens) ou por **entrega** (data + hora; sem data fica no fim). Cada TODO tem **código público** `RTD-XXXXXY` (aleatório, exibido na tela e aceito pela API para ajuste por agentes), **detalhes livres** (contexto, critérios, links) e campos separados de **data** e **hora** de entrega, coloridos pela proximidade do prazo (vermelho ≤ 1 dia, amarelo ≤ 4 dias, azul claro > 4 dias). Linhas e cards são coloridos pela prioridade (1 vermelho, 2–3 amarelo, 4+ azul claro). Inclui filtro para **ocultar fechados há mais de X dias** (padrão 7), botões explícitos de Concluir/Reabrir, Detalhes e Excluir, e lembretes para itens com horário já vencido.
+- **Para Hoje**: visão dos TODOs que vencem hoje + pendências anteriores, com horário, prioridade, detalhes e lembretes. O briefing de abertura do dia (ao abrir o board do projeto pela primeira vez no dia) atualiza o board remoto/O PRs, puxa pendências de ontem (plano, fechamento e daily) e monta o plano criando TODOs. Itens com horário disparam lembrete.
+- **Nota do dia**: nota em markdown, relatório do dia e atividade do dia (a API `/api/daily/{date}` continua a mesma).
+- No topo, um card de **Objetivo do dia** em texto simples (3 TODOs mais prioritários em sequência) e métricas rápidas: **Fechados hoje**, **Em aberto hoje**, **Atrasados** e **Total de hoje**. O contador de TODOs aparece na sidebar e no Topbar, atualizando na hora a cada alteração.
 
 ### Dashboard
-Visão geral do workspace ativo: KPIs (tarefas, entregues, lead time e cycle time), digest do standup gerado por IA, atividade recente e projetos com acesso rápido ao board. Dados vêm da API (`/api/projects/metrics`, `/api/activity`, `/api/projects`).
+Abas **Visão geral** e **Métricas do workspace** (`/dashboard`; `/metricas` redireciona para a aba de métricas). A visão geral traz KPIs de tarefas/entregas/lead time/cycle time, digest do standup por IA, bullet list de registro, relatórios de ontem por projeto, uso de IA do dia, atividade recente e projetos. A aba de métricas reúne throughput semanal, distribuição por tipo/prioridade e ranking por projeto. Os dados vêm de `/api/projects/metrics`, `/api/activity`, `/api/projects` e `/api/ai/usage`.
 
-> A GUI PySide legada mantém um Dashboard em abas com Pomodoro, Métricas, TODOs e Labels; a UI principal (Electron/web) usa as rotas separadas do menu.
+### Board Kanban e Roadmap
+Board horizontal com colunas customizáveis por projeto, filtros por prioridade/épico/tag/origem/responsável, seletor de sprint, WIP limits, quick-add e botão **Mover →** para avançar tarefas. Colunas grandes mostram um lote inicial de cards e liberam o restante em **Mostrar mais**. Clicar no card abre o detalhe com descrição, checklist, comentários e dependências. Agentes sempre criam tarefas de revisão (`requiresHuman: true`).
 
-### Board Kanban
-Board horizontal com colunas customizáveis por projeto, filtros por prioridade/épico/tag/origem/responsável, seletor de sprint, WIP limits, quick-add e botão **Mover →** para avançar tarefas. Colunas grandes mostram um lote inicial de cards e liberam o restante em **Mostrar mais** (evita montar centenas de selects de uma vez). Clicar no card abre o detalhe com descrição, checklist, comentários e dependências. Agentes sempre criam tarefas de revisão (`requiresHuman: true`) para o desenvolvedor validar alterações.
-
-> O drag-and-drop entre colunas existe na GUI PySide legada; na web/Electron o movimento é pelo botão **Mover →**.
+A aba **Roadmap** do board apresenta o projeto como **mapa mental/fluxograma SVG** (projeto → Módulos → Fases/sprints → Marcos → Próximos), com progresso por módulo/entrega, status coloridos, zoom e tooltips; os mesmos filtros de métricas (`exclude`, `excludeDeprioritized`) valem para tela, PDF e API.
 
 ### Reviews
-- **Review de PR** (`/reviews-pr`): monta o documento de review a partir do diff do PR (base `merge-base`, conflito via `merge-tree`) com veredito e checagens (escopo do card, testes, paridade/contrato, multi-tenant, IDs longos). Exporta `.md` e envia para o destino configurado.
-- **Review semanal** (`/reviews`): avaliação por pessoa no formato do vault (competências técnicas/comportamentais, comentário e evidências), com comparação entre semanas.
+Uma tela única `/reviews` com abas:
+- **Semanais**: avaliação por pessoa no formato do vault (competências técnicas/comportamentais, comentário e evidências), com comparação entre semanas.
+- **Reviews de PR**: monta o documento de review a partir do diff do PR (base `merge-base`, conflito via `merge-tree`), com veredito e checagens (escopo do card, testes, paridade/contrato, multi-tenant, IDs longos); exporta `.md` e envia para o destino configurado. `/reviews-pr` redireciona para `/reviews?tab=pr`.
 - API: `/api/projects/{id}/pr-reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`) e `/api/projects/{id}/reviews` (+ `/export.md`, `/send`, `/reopen`).
 
-### Assistente
-Assistente de IA interno que roda com seu próprio provedor (LM Studio local, opencode ou qualquer API compatível com OpenAI). Ele lê o board, sugere prioridades, solicita revisões de tarefas, cria TODOs e comenta tarefas — tudo dentro da aplicação. Construído com LangGraph e ferramentas internas. Configurável em Configurações → Provedores de IA.
+### Assistente e Coach proativo
+Assistente de IA interno com provedor configurável por workspace (LM Studio, opencode, Claude Code CLI ou qualquer API compatível com OpenAI), construído com LangGraph e ferramentas internas. Lê o board, sugere prioridades, cria TODOs e comenta tarefas.
 
-**Coach proativo:** ao longo do dia o agente exibe dicas curtas e acionáveis com base no seu board e TODOs (foco, organização, risco ou uma pausa saudável) num card não intrusivo (desktop **e** web UI). Ele também reage a sinais reais — tarefas paradas (3+ dias sem alteração), WIP alto, TODOs vencidos — cutucando na hora (com cooldown) em vez de só por tempo. Opt-in e configurável em Configurações → Coach proativo (intervalo); também disponível via `GET /api/coach/tip`.
+**Coach proativo:** dicas curtas ao longo do dia em um card de notificação com visual próprio. O contexto considera apenas o **fluxo ativo** (Doing/Dev Review/Dev Box/In Test/Rework), o **plano de hoje (TODOs)** e vencidos; itens de backlog/refinamento/prontos e já testados/verificados são trabalho futuro e não são tratados como parados, evitando dicas genéricas de limpeza de WIP. Configurável em Configurações → Coach proativo; `GET /api/coach/tip`.
 
-### Transcrições (Reuniões)
+### Lembretes por horário e fechamento do dia
+- **Lembretes por horário** (Configurações → Lembretes por horário): padrões **09:00** (planejar o dia), **12:00** (pausa para almoço + registrar o período da manhã) e **17:00** (finalização do dia + planejar amanhã), editáveis/adicionáveis por workspace. Cada um vale por 2h após o horário e dispara notificação do sistema + card no app com o resumo dos TODOs (abertos, vencidos e próximos).
+- **Fechamento do dia**: após as 18h, lembrete a cada 10 min até confirmar; reflexão guiada em 3 passos (colar doc de daily → perguntas → síntese) e histórico por dia alimentando o briefing do dia seguinte.
+- API: `GET/PUT /api/settings/reminders`, `GET /api/reminders/due`, `POST /api/reminders/{id}/dismiss`, `GET /api/day-closing`, `POST /api/day-closing/questions|review`.
+
+### Sincronização na rede (maestro entre computadores)
+Configurações → **Sincronização na rede**: espelhe o workspace ativo entre computadores na mesma rede, de qualquer um para qualquer um:
+- **Descoberta automática** via beacons UDP broadcast (`45879`): os peers aparecem com nome, IP, workspace ativo, se têm senha e **quando os dados foram atualizados por último** (TTL 30s).
+- **Senha obrigatória** no computador que fornece/recebe: guardada como salt + chave PBKDF2 em `~/.relay/sync.json` (chmod 600); requisições assinadas com HMAC-SHA256 + timestamp + nonce. Computadores sem senha retornam 403 e não podem ser sincronizados.
+- **Snapshot do workspace** (`maestro.db` consistente + configurações/estado, sem `ai.json`, gravações/áudio ou exports), servido por um servidor separado em `0.0.0.0:9779` (só `/sync/*`); a API local segue em loopback. **Puxar dados** ou **Enviar dados** substitui o workspace destino pelo snapshot depois de criar um backup `.zip` automático em `~/.relay/sync-backups/`. É espelho, não merge de edições simultâneas.
+- API local: `GET /api/sync/status|peers`, `PUT/DELETE /api/sync/password`, `POST /api/sync/pull|push`.
+
+### Transcrições (Reuniões)### Transcrições (Reuniões)
 Grava reuniões e sessões de estudo (microfone e/ou áudio do sistema via PipeWire/PulseAudio), transcreve localmente com faster-whisper e gera resumos estruturados com IA — reuniões viram pontos-chave/decisões/ações; estudos viram conceitos/exercícios/tópicos relacionados.
 
 A tela segue um fluxo explícito: **📁 Destino → 1 Preparar → 2 Gravar → 3 Resultado**.
@@ -189,7 +207,7 @@ A tela segue um fluxo explícito: **📁 Destino → 1 Preparar → 2 Gravar →
 - **📁 Destino** — workspace e projeto de destino ficam no topo: é para lá que a reunião e as tarefas geradas vão. Trocar de workspace pede confirmação.
 - **1 Preparar** — pauta/objetivos e contexto anexado (arquivos, PDFs, imagens ou uma captura de tela; imagens/telas são lidas por um modelo com visão), para o copiloto já iniciar sabendo do que se trata.
 - **2 Gravar** — fontes de áudio num bloco recolhível (o botão Gravar fica em destaque). Com o **copiloto ao vivo**, plano, dicas, ações, decisões e perguntas & respostas aparecem em tempo real, além do campo "perguntar à reunião".
-- **3 Resultado** — transcrição + resumo e uma barra de ações agrupada: `↻ Analisar com IA │ Documento: Exportar/Copiar │ Enviar para: Criar tarefas/Meu Dia`. O resumo alterna entre **código Markdown e visualização formatada**.
+- **3 Resultado** — transcrição + resumo e uma barra de ações agrupada: `↻ Analisar com IA │ Documento: Exportar/Copiar │ Enviar para: Criar tarefas/Nota do dia`. O resumo alterna entre **código Markdown e visualização formatada**.
 - **Análise automática** — ao terminar a transcrição o relatório é gerado sozinho (havendo provedor de IA); não é preciso clicar em "Analisar".
 - **Transcrição editável** — corrija o texto a qualquer momento e o agente **revisa os itens** automaticamente.
 - **Respostas manuais** — responda as perguntas do agente nos próprios cards; ele trata as respostas como informação confirmada e não as descarta ao reprocessar.
@@ -208,7 +226,7 @@ Criar e gerenciar projetos com chave única (ex: DEMO). Cada projeto tem suas co
 Criar labels com cores da paleta, aplicar em tarefas para categorizar e filtrar. Labels são compartilhadas entre projetos do mesmo workspace.
 
 ### Métricas
-Dashboard com total de tarefas, concluídas (7 e 30 dias), lead time médio, cycle time, throughput semanal com gráfico de barras, e breakdown por tipo, prioridade e projeto.
+Indicadores do workspace na aba **Métricas do workspace** do Dashboard (total, concluídas 7/30 dias, lead/cycle time, throughput semanal e distribuição por tipo/prioridade/projeto) e indicadores por projeto na aba **Métricas** do Board (contrato único `/api/projects/{id}/metrics/summary`, legenda de estágios e export PDF).
 
 ### Calendário
 Grade mensal de dias úteis por workspace: meta mensal de horas, feriados cadastrados e ritmo diário necessário. Clique num dia para ver os lançamentos e registrar/editar/excluir horas (soma com o cronômetro da Biblioteca). API `/api/calendar`, `/api/calendar/settings`, `/api/calendar/holidays`, `/api/timelogs`; tela `/calendario`.
@@ -220,27 +238,28 @@ Planos de estudo com roadmap visual, categorias (Linguagem, Framework, Certifica
 Notas/wiki (reusa `Document` type=KB) com backlinks `[[título]]` e Q&A da IA sobre as notas (RAG-lite: recuperação por palavras-chave + resposta com citações). API `/api/kb/notes`, `/api/kb/ask`; tela `/base`.
 
 ### Skills
-Catálogo de 17 skills para agentes de IA. Cada skill é um arquivo SKILL.md; na web/Electron você visualiza, copia ou baixa o conteúdo, e a instalação em `.claude/skills/` é feita pela GUI PySide legada (botão "Instalar todas") ou manualmente.
+Catálogo de 18 skills para agentes de IA (inclui `relay-todos`). Cada skill é um arquivo SKILL.md; na web/Electron você visualiza, copia ou baixa o conteúdo, e a instalação em `.claude/skills/` é feita pela GUI PySide legada (botão "Instalar todas") ou manualmente.
 
 ### Instruções
 Guia de uso da aplicação com 12 seções, incluindo explicações de cada tela, fluxo de trabalho, o papel dos agentes e tarefas de revisão.
 
 ### Configurações
-Tela de configurações gerais com:
-- **Provedores de IA**: cadastrar/selecionar provedores compatíveis com OpenAI (LM Studio, Ollama, OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, Together, opencode), com teste de conexão. Usado pelo Assistente
-- **Pomodoro (PySide)**: duração da sessão configurável (1-120 min)
-- **Notificações push (PySide)**: notificações periódicas na área de trabalho com mensagem personalizada, intervalo configurável e ativação/desativação
+- **Aparência**: tema claro/escuro/sistema/automático por horário (18h/6h padrão, configurável).
+- **Provedores de IA por workspace**: provedores OpenAI-compatíveis (LM Studio, Ollama, opencode, Claude Code CLI etc.), modelo e chave isolados por workspace (`ai.json`, chmod 600).
+- **Rotina do dia**: horários para gerar relatórios de ontem e PDFs de métricas; teto diário de tokens de IA.
+- **Lembretes por horário**: editar/adicionar/remover lembretes com resumo dos TODOs.
+- **Sincronização na rede**: senha deste computador + lista de peers descobertos + Puxar/Enviar dados.
+- **Coach proativo**: ativar/intervalo das dicas.
+- **Uso de IA**, backup do banco (incluindo download) e demais preferências (PDFs/`daily_routine`, transcrição etc.).
 
 ### Recursos gerais
-- Tema dark/light com toggle na sidebar
-- Pomodoro timer configurável no Dashboard (PySide)
-- Acesso rápido às Transcrições na sidebar (gravar em 1 clique) — PySide
-- Notificações push periódicas com mensagem customizada
-- Busca global de tarefas (Ctrl+K)
-- Workspaces isolados com bancos separados, emojis e cores customizáveis
-- Backup do banco de dados
-- Auto-sync com Obsidian vault por workspace (a cada 5 min)
-- Vault configurável por workspace e projeto
+- Tema dark/light/sistema/automático com toggle no Topbar
+- Notificações flutuantes com superfície própria (Dica do agente, TODOs para agora, lembretes por horário) e ações alinhadas
+- Reuniões fixa no topo da sidebar: azul com borda em repouso, vermelha e pulsando durante gravação
+- Busca global (Ctrl+K), paleta de comandos e atalhos de teclado
+- Workspaces isolados com bancos separados; backup do banco (com cópia e restauração)
+- Sincronização com Obsidian vault por workspace e sincronização LAN do maestro entre computadores
+- Nota do dia, fechamento guiado e rotina agendada de relatórios/PDF
 
 ## Início Rápido (instalação automatizada)
 
@@ -303,7 +322,11 @@ A API roda em `http://127.0.0.1:9777/api` sem autenticação. Endpoints principa
 | Labels | `POST/GET /api/labels`, `POST/DELETE /api/labels/{id}/tasks/{task_id}` |
 | Comentários | `GET/POST /api/comments`, `PATCH/DELETE /api/comments/{id}` |
 | Diario | `GET/POST /api/daily/{date}`, `PATCH /api/daily/{date}/report` |
-| TODOs | `GET/POST /api/todos`, `PATCH/DELETE /api/todos/{id}` |
+| TODOs | `GET/POST /api/todos`, `GET/PATCH/DELETE /api/todos/{code|id}`, `POST /api/todos/{code|id}/snooze`, `/api/todos/pending|summary|unassigned` |
+| Para Hoje | `GET /api/today/briefing`, `POST /api/today/briefing/seen|plan`, `GET/POST /api/today/items`, `PATCH/DELETE /api/today/items/{code|id}`, `GET /api/today/due` |
+| Lembretes | `GET/PUT /api/settings/reminders`, `GET /api/reminders/due`, `POST /api/reminders/{id}/dismiss` |
+| Rotina e fechamento | `GET/POST /api/day-closing`, `POST /api/day-closing/questions|review`, `GET/PUT /api/daily-routine` |
+| Sync LAN | `GET /api/sync/status|peers`, `PUT/DELETE /api/sync/password`, `POST /api/sync/pull|push` |
 | Estudos | `POST/GET /api/study/plans`, `PATCH/DELETE /api/study/plans/{id}` |
 | Reviews | `POST/GET /api/projects/{id}/reviews`, `POST/GET /api/projects/{id}/pr-reviews` |
 | Histórico | `GET /api/tasks/{code}/history` |
@@ -331,16 +354,20 @@ A API roda em `http://127.0.0.1:9777/api` sem autenticação. Endpoints principa
 | `relay-project-daily` | Ler, filtrar, criar e editar o registro diário do projeto |
 | `relay-goals` | Acompanhar objetivos com progresso e contagem regressiva |
 | `relay-members` | Gerenciar responsáveis, atribuir cards e ver métricas por pessoa |
+| `relay-todos` | TODOs, prioridade numérica, ordenação, Para Hoje, código `RTD-XXXXXX`, detalhes, lembretes e nota do dia |
 
 ## Capturas de tela
 
-Capturas reais do app Electron (shell + web UI), 1440×900, **tema Polymarket Desk (dark navy + verde)**, workspace **Exemplo** (projeto fictício **Portal do Cliente**, 26 tarefas), em **30/11/2026** — menu com Board primeiro, números mono e painéis densos:
+Capturas reais do app (shell + web UI), 1440×900, **tema Polymarket Desk (dark navy + verde)**, workspace **Exemplo** (projeto fictício **Portal do Cliente**, 26 tarefas e TODOs de demonstração — **nenhum dado do workspace GAV**), em **22/12/2026**:
 
-![Dashboard](docs/prints/dashboard.png?v=20261130)
-![Board kanban](docs/prints/board.png?v=20261130)
-![Métricas](docs/prints/metricas.png?v=20261130)
-![Reviews de PR](docs/prints/reviews-pr.png?v=20261130)
-![Reuniões](docs/prints/reunioes.png?v=20261130)
+![Dashboard](docs/prints/dashboard.png?v=20261222)
+![Board kanban](docs/prints/board.png?v=20261222)
+![Roadmap em mapa mental](docs/prints/roadmap.png?v=20261222)
+![TODOs](docs/prints/todos.png?v=20261222)
+![Para Hoje](docs/prints/para-hoje.png?v=20261222)
+![Métricas do workspace](docs/prints/metricas.png?v=20261222)
+![Reviews de PR](docs/prints/reviews-pr.png?v=20261222)
+![Reuniões](docs/prints/reunioes.png?v=20261222)
 
 As capturas antigas da GUI Qt (legado) continuam em `local-client/docs/screenshots/`
 

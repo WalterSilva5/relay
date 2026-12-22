@@ -13,7 +13,8 @@ Relay is a local tool for developers who want to organize their daily work, mana
 The product has two layers (see [ADR-0001](docs/adr/0001-electron-unificacao.md)):
 
 - **Electron** (`electron/`) — thin shell: window, tray, single instance, autostart, global shortcut, notifications, screen capture, and auto-update. It does not reimplement product logic.
-- **Python** (`local-client/`) — owns the API, SQLite, assistant, transcription (parec + faster-whisper), Obsidian sync, and backup. Runs as the Electron sidecar or standalone (headless).
+- **Tauri v2** (`desktop-tauri/`) — primary desktop shell; **Electron** (`electron/`) is the fallback: window, tray, single instance, autostart, global shortcut, notifications, and auto-update.
+- **Python** (`local-client/`) — owns the API, SQLite, assistant, transcription (parec + faster-whisper), Obsidian/LAN sync, and backup. Runs as the shell sidecar or standalone (headless).
 
 ### Key differentiators
 
@@ -21,7 +22,10 @@ The product has two layers (see [ADR-0001](docs/adr/0001-electron-unificacao.md)
 - **Assistant**: internal AI agent (LangGraph) with a configurable provider (LM Studio, opencode) that acts on the board
 - **Cronista**: records meetings/study sessions, transcribes locally with Whisper, and summarizes with AI (the former wsi-cronista project, now integrated)
 - **Agent API**: AI agents create tasks, move them on the board, log code reviews, and generate reports — all via REST
-- **Ready-made skills**: 17 installable skills that teach agents how to use Relay
+- **Ready-made skills**: 18 installable skills that teach agents how to use Relay (including `relay-todos`)
+- **Day-focused TODOs**: numeric priority, `RTD-XXXXXX` codes, details, For Today, reminders, and daily note in one place
+- **Reminders and routine**: scheduled reminders (lunch, end-of-day wrap-up), guided day closing, and TODO-summary notifications
+- **LAN sync**: mirror the workspace across computers on the same network, with automatic discovery, per-computer password, and backup before overwrite
 - **Isolated workspaces**: each workspace has its own database, letting you separate personal from professional projects
 - **Obsidian sync**: synchronizes daily notes and tasks with your Obsidian vault
 - **Integrated Pomodoro (legacy PySide GUI)**: timer on the Dashboard for focus sessions
@@ -157,28 +161,43 @@ The agent should:
 
 ## Features
 
-### My Day (home)
-Main screen with daily notes in markdown, a pre-configured template, automatic report generation with an activity summary, and synchronization with an Obsidian vault. Date picker with a popup calendar for navigating between days. Includes a prompt hint so AI agents can generate the summary via a skill.
+### TODOs, For Today, and Daily Note (`/todos`)
+The old "My Day" screen was merged here; `/todos` is the workday cockpit with 3 tabs:
+- **TODOs**: sortable by **priority** (`priorityNum` integer ≥ 1; lower first; duplicates allowed) or **due** (date + time; undated last). Each TODO has a public **code** `RTD-XXXXXY` (random, shown on screen and accepted by the API for agent updates), free-form **details** (context, criteria, links), and separate **date** and **time** delivery fields colored by urgency (red ≤ 1 day, yellow ≤ 4 days, light blue > 4 days). Rows and cards are colored by priority (1 red, 2–3 yellow, 4+ light blue). Includes a filter to **hide items closed more than X days ago** (default 7), explicit Complete/Reopen, Details, and Delete buttons, and reminders for timed items.
+- **For Today**: TODOs due today + previous pending items, with time, priority, details, and reminders. The first board open of the day refreshes the remote board/PRs, pulls yesterday's leftovers (plan, day closing, daily entries), and builds the day plan as TODOs.
+- **Daily Note**: markdown note, daily report, and activity timeline (same `/api/daily/{date}` API).
+- Top of the screen: a simple **Day goal** sentence (top 3 priority TODOs in sequence) and quick metrics: **Done today**, **Open today**, **Overdue**, **Today's total**. TODO counts in the sidebar and Topbar refresh immediately on every change.
 
 ### Dashboard
-Overview of the active workspace: KPIs (tasks, delivered, lead time, and cycle time), AI standup digest, recent activity, and projects with quick access to the board. Data comes from the API (`/api/projects/metrics`, `/api/activity`, `/api/projects`).
+Tabs **Overview** and **Workspace metrics** (`/dashboard`; `/metrics` redirects to the metrics tab). Overview has task KPIs, AI standup digest, bullet-list generator, yesterday's reports, AI usage, recent activity, and projects. Workspace metrics include weekly throughput, breakdowns by type/priority, and per-project table. Data from `/api/projects/metrics`, `/api/activity`, `/api/projects`, and `/api/ai/usage`.
 
-> The legacy PySide GUI keeps a tabbed Dashboard with Pomodoro, Metrics, TODOs, and Labels; the primary Electron/web UI uses the separate routes in the menu.
-
-### Kanban Board
-Board with drag-and-drop, columns customizable per project, filters by type/priority/assignee, a quick-move button to advance tasks, WIP limits, and a mandatory code review indicator. Agents always create review tasks (`requiresHuman: true`) so the developer can validate changes.
+### Kanban Board and Roadmap
+Customizable columns, filters by priority/epic/tag/origin/assignee, sprint selector, WIP limits, quick-add, and a **Move →** button. Large columns show a batch of cards and load the rest with "Show more". Clicking a card opens its detail. The **Roadmap** tab draws the project as an **SVG mind map/flowchart** (project → Modules → Phases/sprints → Milestones → Next) with progress, colored statuses, zoom, and tooltips, using the same metric filters (`exclude`, `excludeDeprioritized`).
 
 ### Reviews
-- **PR review** (`/reviews-pr`): builds the review document from the PR diff (`merge-base`, conflict via `merge-tree`) with a verdict and checks (card scope, tests, parity/contract, multi-tenant, long IDs). Exports `.md` and sends it to the configured destination.
-- **Weekly review** (`/reviews`): per-person assessment in the vault format (technical/behavioural competencies, comment, evidence), with week-over-week comparison.
-- API: `/api/projects/{id}/pr-reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`) and `/api/projects/{id}/reviews` (+ `/export.md`, `/send`, `/reopen`).
+One `/reviews` screen with tabs:
+- **Weekly**: per-person assessment in the vault format (technical/behavioural competencies, comment, evidence), with week-over-week comparison.
+- **PR Reviews**: builds the review document from the PR diff (`merge-base`, conflict via `merge-tree`) with verdict and checks; exports `.md` and sends it to the configured destination. `/reviews-pr` redirects to `/reviews?tab=pr`.
+- API: `/api/projects/{id}/pr-reviews` and `/api/projects/{id}/reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`).
 
-### Assistant
-Internal AI assistant that runs with your own provider (local LM Studio, opencode, or any OpenAI-compatible API). It reads the board, suggests priorities, requests task reviews, creates TODOs, and comments on tasks — all within the application. Built with LangGraph and internal tools. Configurable under Settings → AI Providers.
+### Assistant and Proactive Coach
+Internal AI assistant with per-workspace provider configuration (LM Studio, opencode, Claude Code CLI, or any OpenAI-compatible API), built with LangGraph. Reads the board, suggests priorities, creates TODOs, and comments on tasks.
 
-**Proactive coach:** throughout the day the agent surfaces short, actionable tips based on your board and TODOs (focus, organization, risk, or a healthy break) in a non-intrusive card (desktop **and** web UI). It also reacts to real signals — stuck tasks (idle 3+ days), high WIP, overdue TODOs — nudging on the spot (with a cooldown) instead of only on a timer. Opt-in and configurable under Settings → Proactive coach (interval); also available via `GET /api/coach/tip`.
+**Proactive coach:** short tips in a notification card with its own visual style. The context only considers the **active flow** (Doing/Dev Review/Dev Box/In Test/Rework), **today's TODOs**, and overdue items; backlog/refinement/ready and already-tested/verified items are future work and are not treated as stuck, avoiding generic WIP-cleanup tips. Configurable under Settings → Proactive coach; `GET /api/coach/tip`.
 
-### Transcriptions (Meetings)
+### Scheduled Reminders and Day Closing
+- **Scheduled reminders** (Settings → Scheduled reminders): defaults **09:00** (plan the day), **12:00** (lunch break + log the morning), and **17:00** (start end-of-day wrap-up + plan tomorrow), editable per workspace. Each is valid for 2 hours after its time and fires a system notification + in-app card with a TODO summary (open, overdue, next item).
+- **Day closing**: after 18:00, reminder every 10 minutes until confirmed; 3-step guided reflection (paste daily doc → questions → summary) with per-day history feeding the next day's briefing.
+- API: `GET/PUT /api/settings/reminders`, `GET /api/reminders/due`, `POST /api/reminders/{id}/dismiss`, `GET /api/day-closing`, `POST /api/day-closing/questions|review`.
+
+### LAN Sync (maestro between computers)
+Settings → **Network sync**: mirror the active workspace between computers on the same network, any-to-any:
+- **Automatic discovery** via UDP broadcast beacons (`45879`): peers show name, IP, active workspace, password status, and **when their data was last updated** (30s TTL).
+- **Password required** on the computer providing/receiving sync: stored as PBKDF2 salt + key in `~/.relay/sync.json` (chmod 600); requests signed with HMAC-SHA256 + timestamp + nonce. Computers without a password return 403 and cannot sync.
+- **Workspace snapshot** (`maestro.db` consistent copy + workspace settings/state, excluding `ai.json`, recordings/audio, and exports) served by a separate server on `0.0.0.0:9779` (only `/sync/*`); the local API stays on loopback. **Pull data** or **Push data** replaces the destination workspace after creating an automatic `.zip` backup in `~/.relay/sync-backups/`. It is a mirror, not a merge of simultaneous edits.
+- Local API: `GET /api/sync/status|peers`, `PUT/DELETE /api/sync/password`, `POST /api/sync/pull|push`.
+
+### Transcriptions (Meetings)### Transcriptions (Meetings)
 Records meetings and study sessions (microphone and/or system audio via PipeWire/PulseAudio), transcribes locally with faster-whisper, and generates structured summaries with AI — meetings become key points/decisions/action items; study sessions become concepts/exercises/related topics.
 
 The screen follows an explicit flow: **📁 Destination → 1 Prepare → 2 Record → 3 Result**.
@@ -186,7 +205,7 @@ The screen follows an explicit flow: **📁 Destination → 1 Prepare → 2 Reco
 - **📁 Destination** — the target workspace and project sit at the top: that's where the meeting and generated tasks go. Switching workspace asks for confirmation.
 - **1 Prepare** — agenda/goals plus attached context (files, PDFs, images, or a screenshot; images/screens are read by a vision model), so the copilot starts already knowing what it's about.
 - **2 Record** — audio sources live in a collapsible block (the Record button stays prominent). With the **live copilot**, plan, tips, actions, decisions and Q&A appear in real time, plus an "ask the meeting" box.
-- **3 Result** — transcript + summary and a grouped action bar: `↻ Analyze with AI │ Document: Export/Copy │ Send to: Create tasks/My Day`. The summary toggles between **Markdown source and formatted preview**.
+- **3 Result** — transcript + summary and a grouped action bar: `↻ Analyze with AI │ Document: Export/Copy │ Send to: Create tasks/Daily Note`. The summary toggles between **Markdown source and formatted preview**.
 - **Automatic analysis** — when transcription finishes the report is generated on its own (with an AI provider configured); no need to click "Analyze".
 - **Editable transcript** — fix the text at any time and the agent **reviews the items** automatically.
 - **Manual answers** — answer the agent's questions right on the cards; it treats those answers as confirmed information and won't discard them when reprocessing.
@@ -205,7 +224,7 @@ Create and manage projects with a unique key (e.g., DEMO). Each project has its 
 Create labels with colors from the palette and apply them to tasks to categorize and filter. Labels are shared across projects in the same workspace.
 
 ### Metrics
-Dashboard with total tasks, completed (7 and 30 days), average lead time, cycle time, weekly throughput with a bar chart, and a breakdown by type, priority, and project.
+Workspace metrics live in the Dashboard's **Workspace metrics** tab (totals, completed 7/30d, lead/cycle time, weekly throughput, and breakdowns), while per-project metrics live in the Board's **Metrics** tab (single contract `/api/projects/{id}/metrics/summary`, stage legend, PDF export).
 
 ### Calendar
 Monthly business-day grid per workspace: monthly hour target, registered holidays, and required daily pace. Click a day to view entries and log/edit/delete hours (adds up with the Library stopwatch). API `/api/calendar`, `/api/calendar/settings`, `/api/calendar/holidays`, `/api/timelogs`; screen `/calendario`.
@@ -217,27 +236,28 @@ Study plans with a visual roadmap, categories (Language, Framework, Certificatio
 Notes/wiki (reuses `Document` type=KB) with `[[title]]` backlinks and AI Q&A over your notes (RAG-lite: keyword retrieval + cited answer). API `/api/kb/notes`, `/api/kb/ask`; screen `/base`.
 
 ### Skills
-Library of 17 skills for AI agents. Each skill is a SKILL.md file that can be installed into the project's `.claude/skills/` directory. "Install all" button for quick setup.
+Library of 18 skills for AI agents (including `relay-todos`). Each skill is a SKILL.md file that can be installed into the project's `.claude/skills/` directory. "Install all" button for quick setup.
 
 ### Instructions
 Application usage guide with 12 sections, including explanations of each screen, the workflow, the role of agents, and review tasks.
 
 ### Settings
-General settings screen with:
-- **AI Providers**: register/select OpenAI-compatible providers (LM Studio, Ollama, OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, Together, opencode), with a connection test. Used by the Assistant
-- **Pomodoro**: configurable session duration (1-120 min)
-- **Push notifications**: periodic desktop notifications with a custom message, configurable interval, and enable/disable toggle
+- **Appearance**: light/dark/system/auto by schedule (18:00/06:00 defaults, configurable).
+- **AI providers per workspace**: OpenAI-compatible providers, model and key isolated per workspace (`ai.json`, chmod 600).
+- **Daily routine**: scheduled report and metrics PDF generation; daily AI token budget.
+- **Scheduled reminders**: edit/add/remove reminders with TODO summary.
+- **Network sync**: local sync password + discovered peers + Pull/Push.
+- **Proactive coach**: enable/interval.
+- **AI usage**, database backup (with download), and other preferences.
 
 ### General features
-- Dark/light theme with a toggle in the sidebar
-- Configurable Pomodoro timer on the Dashboard (PySide)
-- Quick access to Transcriptions in the sidebar (record in 1 click)
-- Periodic push notifications with a custom message
-- Global task search (Ctrl+K)
-- Isolated workspaces with separate databases, customizable emojis and colors
-- Database backup
-- Auto-sync with an Obsidian vault per workspace (every 5 min)
-- Vault configurable per workspace and project
+- Dark/light/system/auto theme with a Topbar toggle
+- Floating notifications with their own surface (agent tip, TODOs due now, scheduled reminders) and aligned actions
+- Record in 1 click from Meetings fixed at the top of the sidebar: blue outlined at rest, red and pulsing while recording
+- Global search (Ctrl+K) and command palette
+- Isolated workspaces with separate databases; backup (with copy/restore)
+- Obsidian vault sync per workspace and LAN maestro sync between computers
+- Daily note, guided day closing, and scheduled report/PDF routine
 
 ## Quick Start (automated install)
 
@@ -317,7 +337,11 @@ The API runs at `http://127.0.0.1:9777/api` without authentication. Main endpoin
 | Labels | `POST/GET /api/labels`, `POST/DELETE /api/labels/{id}/tasks/{task_id}` |
 | Comments | `GET/POST /api/comments`, `PATCH/DELETE /api/comments/{id}` |
 | Journal | `GET/POST /api/daily/{date}`, `PATCH /api/daily/{date}/report` |
-| TODOs | `GET/POST /api/todos`, `PATCH/DELETE /api/todos/{id}` |
+| TODOs | `GET/POST /api/todos`, `GET/PATCH/DELETE /api/todos/{code|id}`, `POST /api/todos/{code|id}/snooze`, `/api/todos/pending|summary|unassigned` |
+| For Today | `GET /api/today/briefing`, `POST /api/today/briefing/seen|plan`, `GET/POST /api/today/items`, `PATCH/DELETE /api/today/items/{code|id}`, `GET /api/today/due` |
+| Reminders | `GET/PUT /api/settings/reminders`, `GET /api/reminders/due`, `POST /api/reminders/{id}/dismiss` |
+| Routine & closing | `GET/POST /api/day-closing`, `POST /api/day-closing/questions|review`, `GET/PUT /api/daily-routine` |
+| LAN sync | `GET /api/sync/status|peers`, `PUT/DELETE /api/sync/password`, `POST /api/sync/pull|push` |
 | Studies | `POST/GET /api/study/plans`, `PATCH/DELETE /api/study/plans/{id}` |
 | Reviews | `POST/GET /api/projects/{id}/reviews`, `POST/GET /api/projects/{id}/pr-reviews` |
 | History | `GET /api/tasks/{code}/history` |
@@ -345,16 +369,20 @@ The API runs at `http://127.0.0.1:9777/api` without authentication. Main endpoin
 | `relay-project-daily` | Read, filter, create, and edit the project daily log |
 | `relay-goals` | Track goals with progress and countdown |
 | `relay-members` | Manage assignees, assign cards, and view per-person metrics |
+| `relay-todos` | TODOs, numeric priority, sorting, For Today, `RTD-XXXXXX` codes, details, reminders, and daily note |
 
 ## Screenshots
 
-Real Electron app screenshots (shell + web UI), 1440×900, **Polymarket Desk theme (dark navy + green)**, **Exemplo** workspace (fictional **Portal do Cliente** project, 26 tasks), captured on **30/11/2026** — Board first in the menu, mono numbers, dense panels:
+Real app screenshots (shell + web UI), 1440×900, **Polymarket Desk theme (dark navy + green)**, **Exemplo** workspace (fictional **Portal do Cliente** project, 26 tasks and demo TODOs — **no GAV workspace data**), captured on **22/12/2026**:
 
-![Dashboard](docs/prints/dashboard.png?v=20261130)
-![Board kanban](docs/prints/board.png?v=20261130)
-![Métricas](docs/prints/metricas.png?v=20261130)
-![Reviews de PR](docs/prints/reviews-pr.png?v=20261130)
-![Reuniões](docs/prints/reunioes.png?v=20261130)
+![Dashboard](docs/prints/dashboard.png?v=20261222)
+![Board kanban](docs/prints/board.png?v=20261222)
+![Roadmap mind map](docs/prints/roadmap.png?v=20261222)
+![TODOs](docs/prints/todos.png?v=20261222)
+![For Today](docs/prints/para-hoje.png?v=20261222)
+![Workspace metrics](docs/prints/metricas.png?v=20261222)
+![PR Reviews](docs/prints/reviews-pr.png?v=20261222)
+![Meetings](docs/prints/reunioes.png?v=20261222)
 
 Legacy Qt GUI screenshots remain in `local-client/docs/screenshots/`
 

@@ -256,7 +256,7 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 
 ## Skills para agentes
 
-14 skills com prefixo `relay-` no catálogo (`skills/catalog.py`):
+18 skills com prefixo `relay-` no catálogo (`skills/catalog.py`):
 - `relay-use` — orquestrador: analisa o momento e escolhe skills (`/relay-use`)
 - `relay-run` — iniciar a aplicação
 - `relay-api-agent` — interagir com a API REST
@@ -271,6 +271,10 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - `relay-documentation-writer` — gerar documentação
 - `relay-daily-report` — relatório diário (com PATCH append; suporta modo parcial)
 - `relay-context-loader` — carregar contexto do workspace para retomar trabalho
+- `relay-project-daily` — registro diário de trabalho do projeto (aba Daily)
+- `relay-goals` — objetivos com progresso e contagem regressiva
+- `relay-members` — responsáveis, atribuição e métricas por pessoa
+- `relay-todos` — TODOs/Para Hoje: prioridade numérica, código `RTD-XXXXXX`, detalhes, ordenação, lembretes e nota do dia
 
 ## Módulo de Estudos
 
