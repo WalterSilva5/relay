@@ -2,6 +2,10 @@
 // Idioma-fonte é o português (entradas ausentes caem no próprio texto).
 export const CATALOG = {
   en: {
+  "Ocultar fechados há mais de": "Hide items closed more than",
+  "dias": "days",
+  "{n} oculto(s)": "{n} hidden",
+  "Todos os TODOs fechados antigos estão ocultos — ajuste o filtro para vê-los.": "All old closed TODOs are hidden — adjust the filter to see them.",
   "Data de entrega": "Delivery date",
   "Data de entrega (opcional)": "Delivery date (optional)",
   "Hora de entrega": "Delivery time",

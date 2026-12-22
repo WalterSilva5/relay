@@ -76,11 +76,22 @@ export const createLabel = (name, color) => api.post('/labels', { name, color })
 export const deleteLabel = (id) => api.delete(`/labels/${id}`).then((r) => r.data)
 
 // TODOs
+export const TODOS_CHANGED_EVENT = 'relay:todos-changed'
+export const TODOS_REFRESH_EVENT = 'relay:todos-refresh'
+const emitTodosChanged = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(TODOS_CHANGED_EVENT))
+}
+export const requestTodosRefresh = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(TODOS_REFRESH_EVENT))
+}
 export const getTodos = () => api.get('/todos').then((r) => r.data)
 export const addTodo = (body) =>
-  api.post('/todos', typeof body === 'string' ? { text: body } : body).then((r) => r.data)
-export const updateTodo = (id, body) => api.patch(`/todos/${id}`, body).then((r) => r.data)
-export const deleteTodo = (id) => api.delete(`/todos/${id}`).then((r) => r.data)
+  api.post('/todos', typeof body === 'string' ? { text: body } : body)
+    .then((r) => { emitTodosChanged(); return r.data })
+export const updateTodo = (id, body) =>
+  api.patch(`/todos/${id}`, body).then((r) => { emitTodosChanged(); return r.data })
+export const deleteTodo = (id) =>
+  api.delete(`/todos/${id}`).then((r) => { emitTodosChanged(); return r.data })
 export const getPendingTodos = () => api.get('/todos/pending').then((r) => r.data)
 export const getTodosSummary = () => api.get('/todos/summary').then((r) => r.data)
 
@@ -100,7 +111,7 @@ export const deleteOneOnOne = (id) => api.delete(`/one-on-ones/${id}`).then((r) 
 export const generateOneOnOnePlan = (id) => api.post(`/one-on-ones/${id}/plan`).then((r) => r.data)
 export const analyzeOneOnOne = (id, body = {}) => api.post(`/one-on-ones/${id}/analyze`, body).then((r) => r.data)
 export const snoozeTodo = (id, minutes = 10) =>
-  api.post(`/todos/${id}/snooze`, { minutes }).then((r) => r.data)
+  api.post(`/todos/${id}/snooze`, { minutes }).then((r) => { emitTodosChanged(); return r.data })
 
 // Estudos
 export const getStudyPlans = () => api.get('/study/plans').then((r) => r.data)
@@ -420,14 +431,18 @@ export const getTodayBriefing = (projectId, force = false) =>
   api.get('/today/briefing', { params: { projectId, ...(force ? { force: 'true' } : {}) } }).then((r) => r.data)
 export const markTodayBriefingSeen = (projectId) =>
   api.post('/today/briefing/seen', { projectId }).then((r) => r.data)
-export const saveTodayPlan = (body) => api.post('/today/plan', body).then((r) => r.data)
+export const saveTodayPlan = (body) =>
+  api.post('/today/plan', body).then((r) => { emitTodosChanged(); return r.data })
 export const getTodayItems = (date) =>
   api.get('/today/items', { params: date ? { date } : {} }).then((r) => r.data)
-export const addTodayItem = (body) => api.post('/today/items', body).then((r) => r.data)
-export const updateTodayItem = (id, body) => api.patch(`/today/items/${id}`, body).then((r) => r.data)
-export const deleteTodayItem = (id) => api.delete(`/today/items/${id}`).then((r) => r.data)
+export const addTodayItem = (body) =>
+  api.post('/today/items', body).then((r) => { emitTodosChanged(); return r.data })
+export const updateTodayItem = (id, body) =>
+  api.patch(`/today/items/${id}`, body).then((r) => { emitTodosChanged(); return r.data })
+export const deleteTodayItem = (id) =>
+  api.delete(`/today/items/${id}`).then((r) => { emitTodosChanged(); return r.data })
 export const snoozeTodayItem = (id, minutes = 10) =>
-  api.post(`/today/items/${id}/snooze`, { minutes }).then((r) => r.data)
+  api.post(`/today/items/${id}/snooze`, { minutes }).then((r) => { emitTodosChanged(); return r.data })
 export const getTodayDue = () => api.get('/today/due').then((r) => r.data)
 export const getDayClosing = () => api.get('/day-closing').then((r) => r.data)
 export const closeDay = (body = '') => {

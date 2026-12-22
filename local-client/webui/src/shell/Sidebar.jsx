@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import DayTimer from './DayTimer.jsx'
-import { getLiveStatus, getPendingTodos } from '../api'
+import { getLiveStatus, getTodosSummary, TODOS_CHANGED_EVENT, TODOS_REFRESH_EVENT } from '../api'
 import { t } from '../i18n'
 
 const GROUPS = [
@@ -84,10 +84,19 @@ export default function Sidebar({ rail, onToggleRail, onNavigate, children }) {
   const [gravando, setGravando] = useState(false)
 
   useEffect(() => {
-    const poll = () => getPendingTodos().then((p) => setPending(p?.count || 0)).catch(() => {})
-    poll()
-    const id = setInterval(poll, 60000)
-    return () => clearInterval(id)
+    const atualizar = () =>
+      getTodosSummary().then((s) => setPending(s?.pending || 0)).catch(() => {})
+    atualizar()
+    const id = setInterval(atualizar, 60000)
+    window.addEventListener(TODOS_CHANGED_EVENT, atualizar)
+    window.addEventListener(TODOS_REFRESH_EVENT, atualizar)
+    window.addEventListener('focus', atualizar)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener(TODOS_CHANGED_EVENT, atualizar)
+      window.removeEventListener(TODOS_REFRESH_EVENT, atualizar)
+      window.removeEventListener('focus', atualizar)
+    }
   }, [])
 
   // Estado da gravação ao vivo: o item Reuniões só fica vermelho enquanto há

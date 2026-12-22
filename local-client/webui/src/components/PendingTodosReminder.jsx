@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getPendingTodos, snoozeTodo, updateTodo } from '../api'
+import { getPendingTodos, snoozeTodo, TODOS_CHANGED_EVENT, updateTodo } from '../api'
 import { t, tf } from '../i18n'
 import Icon from './Icon.jsx'
 import { NotificationAction, NotificationCard } from '../ui/index.js'
@@ -21,7 +21,11 @@ export default function PendingTodosReminder() {
         .catch(() => {})
     poll()
     const id = setInterval(poll, 60000) // a cada 1 min
-    return () => clearInterval(id)
+    window.addEventListener(TODOS_CHANGED_EVENT, poll)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener(TODOS_CHANGED_EVENT, poll)
+    }
   }, [])
 
   if (!pending.count || dismissed) return null

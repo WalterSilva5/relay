@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import { t, tf } from '../i18n'
 import { getTheme, applyTheme, getEffectiveTheme, applyTemporaryTheme } from '../theme.js'
-import { getTodosSummary } from '../api.js'
+import { getTodosSummary, requestTodosRefresh, TODOS_CHANGED_EVENT, TODOS_REFRESH_EVENT } from '../api.js'
 
 // Ordem do ciclo: escuro -> claro -> sistema -> automático -> escuro.
 const NEXT = { dark: 'light', light: 'system', system: 'auto', auto: 'dark' }
@@ -45,7 +45,15 @@ function TodoBadge() {
     const carregar = () => getTodosSummary().then(setResumo).catch(() => {})
     carregar()
     const id = setInterval(carregar, 60000)
-    return () => clearInterval(id)
+    window.addEventListener(TODOS_CHANGED_EVENT, carregar)
+    window.addEventListener(TODOS_REFRESH_EVENT, carregar)
+    window.addEventListener('focus', carregar)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener(TODOS_CHANGED_EVENT, carregar)
+      window.removeEventListener(TODOS_REFRESH_EVENT, carregar)
+      window.removeEventListener('focus', carregar)
+    }
   }, [])
 
   if (!resumo) return null
@@ -62,7 +70,10 @@ function TodoBadge() {
   return (
     <button
       type="button"
-      onClick={() => nav('/todos')}
+      onClick={() => {
+        requestTodosRefresh()
+        nav('/todos')
+      }}
       title={detalhe}
       aria-label={detalhe}
       className={`flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-semibold transition hover:opacity-90 ${TONS_TODO[severity] || TONS_TODO.none}`}

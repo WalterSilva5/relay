@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   addTodo, deleteTodo, genDailyReport, getDaily, getDailyActivity, getTodayItems, getTodos,
-  saveDaily, updateTodo,
+  saveDaily, TODOS_REFRESH_EVENT, updateTodo,
 } from '../api'
 import { t, tf } from '../i18n'
 import { isoLocal } from '../dateutil.js'
@@ -41,6 +41,14 @@ function toLocalTime(iso) {
 
 function hojeLocal() {
   return toLocalInput(new Date().toISOString()).slice(0, 10)
+}
+
+// completed_at é salvo em UTC sem fuso; interpreta como UTC quando necessário
+function timestampIso(iso) {
+  if (!iso) return null
+  const temFuso = /Z$|[+-]\d{2}:?\d{2}$/.test(iso)
+  const ms = new Date(temFuso ? iso : `${iso}Z`).getTime()
+  return Number.isFinite(ms) ? ms : null
 }
 
 function fmtWhen(iso) {
@@ -253,6 +261,17 @@ export default function Todos() {
   const [dueDate, setDueDate] = useState('')
   const [dueTime, setDueTime] = useState('')
   const [sort, setSort] = useState({ key: 'priority', direction: 'asc' })
+  const [ocultarAntigos, setOcultarAntigos] = useState(() => {
+    try {
+      const v = localStorage.getItem('relay.todos.ocultarFechados')
+      return v === null ? true : v === '1'
+    } catch { return true }
+  })
+  const [diasFechados, setDiasFechados] = useState(() => {
+    try {
+      return localStorage.getItem('relay.todos.diasFechados') || '7'
+    } catch { return '7' }
+  })
   const [error, setError] = useState('')
 
   const loadHoje = () => getTodayItems().then(setHoje).catch(() => {})
@@ -264,7 +283,17 @@ export default function Todos() {
 
   useEffect(() => {
     load()
+    const aoAtualizar = () => load()
+    window.addEventListener(TODOS_REFRESH_EVENT, aoAtualizar)
+    return () => window.removeEventListener(TODOS_REFRESH_EVENT, aoAtualizar)
   }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('relay.todos.ocultarFechados', ocultarAntigos ? '1' : '0')
+      localStorage.setItem('relay.todos.diasFechados', String(diasFechados))
+    } catch { /* sem storage */ }
+  }, [ocultarAntigos, diasFechados])
 
   const onAdd = async () => {
     if (!text.trim()) return
@@ -346,7 +375,16 @@ export default function Todos() {
     const pb = b.priorityNum ?? 9999
     return (pa - pb) * direction
   }
-  const sorted = [...todos].sort((a, b) => {
+  const diasNum = Math.max(1, parseInt(diasFechados, 10) || 7)
+  const limiteFechados = Date.now() - diasNum * 24 * 60 * 60 * 1000
+  const ehFechadoAntigo = (td) => {
+    if (!td.done) return false
+    const quando = timestampIso(td.completedAt)
+    return quando !== null && quando < limiteFechados
+  }
+  const ocultos = ocultarAntigos ? todos.filter(ehFechadoAntigo).length : 0
+  const visiveis = ocultarAntigos ? todos.filter((td) => !ehFechadoAntigo(td)) : todos
+  const sorted = [...visiveis].sort((a, b) => {
     if (a.done !== b.done) return a.done ? 1 : -1
     if (sort.key === 'due') {
       const porData = compareDue(a, b, dir)
@@ -682,7 +720,9 @@ export default function Todos() {
         rowClassName={(td) => priorityCardClass(td.priorityNum, td.done)}
         sort={sort}
         onSortChange={(next) => setSort(next || { key: 'priority', direction: 'asc' })}
-        empty={t('Nenhuma pendência ainda.')}
+        empty={todos.length > 0 && visiveis.length === 0
+          ? t('Todos os TODOs fechados antigos estão ocultos — ajuste o filtro para vê-los.')
+          : t('Nenhuma pendência ainda.')}
       />
 
       <Toolbar
@@ -692,9 +732,30 @@ export default function Todos() {
           </Button>
         }
       >
-        <span className="text-sm text-fg-muted">
-          {tf('{done} de {total} concluídos', { done: doneCount, total: todos.length })}
-        </span>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+          <Checkbox
+            checked={ocultarAntigos}
+            onCheckedChange={(v) => setOcultarAntigos(!!v)}
+            label={t('Ocultar fechados há mais de')}
+          />
+          <div className="w-16">
+            <Input
+              size="sm"
+              type="number"
+              min={1}
+              max={365}
+              value={diasFechados}
+              disabled={!ocultarAntigos}
+              onChange={(e) => setDiasFechados(e.target.value)}
+              aria-label={t('Ocultar fechados há mais de')}
+            />
+          </div>
+          <span>{t('dias')}</span>
+          {ocultos > 0 && <span className="text-xs text-fg-subtle">{tf('{n} oculto(s)', { n: ocultos })}</span>}
+          <span className="ml-2 text-sm text-fg-muted">
+            {tf('{done} de {total} concluídos', { done: doneCount, total: todos.length })}
+          </span>
+        </div>
       </Toolbar>
         </>
       )}

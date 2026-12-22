@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  addTodayItem, apiError, deleteTodayItem, getTodayItems, updateTodayItem,
+  addTodayItem, apiError, deleteTodayItem, getTodayItems, TODOS_REFRESH_EVENT, updateTodayItem,
 } from '../api'
 import { t, tf } from '../i18n'
 import Icon from '../components/Icon.jsx'
@@ -43,7 +43,12 @@ export default function ParaHoje({ embedded = false, onChange = null }) {
   useEffect(() => {
     load()
     const id = setInterval(load, 60000)
-    return () => clearInterval(id)
+    const aoAtualizar = () => load()
+    window.addEventListener(TODOS_REFRESH_EVENT, aoAtualizar)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener(TODOS_REFRESH_EVENT, aoAtualizar)
+    }
   }, [])
 
   const adicionar = async () => {
