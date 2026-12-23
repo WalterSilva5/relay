@@ -176,12 +176,17 @@ Board horizontal com colunas customizáveis por projeto, filtros por prioridade/
 
 A aba **Roadmap** do board apresenta o projeto como **mapa mental/fluxograma SVG** (projeto → Módulos → Fases/sprints → Marcos → Próximos), com progresso por módulo/entrega, status coloridos, zoom e tooltips; os mesmos filtros de métricas (`exclude`, `excludeDeprioritized`) valem para tela, PDF e API.
 
-### Reviews
-Uma tela única `/reviews` com abas:
-- **Semanais**: avaliação por pessoa no formato do vault (competências técnicas/comportamentais, comentário e evidências), com comparação entre semanas.
+### Reviews de código
+`/reviews` reúne os reviews técnicos em duas abas:
 - **Reviews de PR**: monta o documento de review a partir do diff do PR (base `merge-base`, conflito via `merge-tree`), com veredito e checagens (escopo do card, testes, paridade/contrato, multi-tenant, IDs longos); exporta `.md` e envia para o destino configurado. `/reviews-pr` redireciona para `/reviews?tab=pr`.
 - **Code Review assistido**: compara duas branches locais ou o working tree (`merge-base` ou ponta a ponta), fixa os SHAs/snapshot, lista arquivos com status e `+/-`, exibe diff estruturado com comentários em linha, destaca riscos determinísticos (testes, migração/DDL, segredos, binários, lockfiles), permite revisão manual por arquivo com IA (lentes padrão/segurança/desempenho/testes/arquitetura, cache, validação das linhas citadas), opinião do revisor, perguntas/respostas sobre o diff, revisão incremental entre rodadas, vínculo com card/TODO, relatório consolidado editável com resumo curto para PR e exportação `.md` (download ou pasta configurada). Toda chamada de IA é manual e usa o provedor do workspace ativo. `relay/code_review.py`, `relay/code_review_ai.py` e `relay/api/ext_code_review.py`.
 - API: `/api/projects/{id}/pr-reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`), `/api/projects/{id}/reviews` (+ `/export.md`, `/send`, `/reopen`) e `/api/projects/{id}/code-review` (+ `/branches`, `/sessions`, `/sessions/{sid}`, `/revision`, `/files/{fid}/diff|review`, `/comments`, `/questions`, `/report`, `/export.md`, `/attach`).
+
+### Gestão de pessoas
+`/gestao` unifica o acompanhamento do time em duas abas:
+- **Reviews**: avaliação semanal por pessoa no formato do vault (competências técnicas/comportamentais, comentário e evidências), com comparação entre semanas. `/reviews?tab=semanais` redireciona para cá.
+- **1:1**: pessoas, encontros, checklist por fase, notas/transcrição, documentos e análises/planos por IA. `/um-a-um` redireciona para `/gestao?tab=1a1`.
+- API: `/api/people`, `/api/people/{id}/one-on-ones` (+ docs, plano, análise) e `/api/projects/{id}/reviews`.
 
 ### Assistente e Coach proativo
 Assistente de IA interno com provedor configurável por workspace (LM Studio, opencode, Claude Code CLI ou qualquer API compatível com OpenAI), construído com LangGraph e ferramentas internas. Lê o board, sugere prioridades, cria TODOs e comenta tarefas.

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Route, Routes, Navigate, useNavigate } from 'react-router-dom'
 import DashboardHub from './pages/DashboardHub.jsx'
 import ReviewsHub from './pages/ReviewsHub.jsx'
+import GestaoHub from './pages/GestaoHub.jsx'
 import Estudos from './pages/Estudos.jsx'
 import TechLinks from './pages/TechLinks.jsx'
 import Projects from './pages/Projects.jsx'
@@ -22,7 +23,6 @@ import Ingles from './pages/Ingles.jsx'
 import Skills from './pages/Skills.jsx'
 import Guia from './pages/Guia.jsx'
 import Configuracoes from './pages/Configuracoes.jsx'
-import UmAUm from './pages/UmAUm.jsx'
 import Calendario from './pages/Calendario.jsx'
 import { getActiveProjectId } from './components/ProjectSelector.jsx'
 import PendingTodosReminder from './components/PendingTodosReminder.jsx'
@@ -71,7 +71,8 @@ export default function App() {
           <Route path="/goals" element={<Goals />} />
           <Route path="/metricas" element={<Navigate to="/dashboard?tab=metricas" replace />} />
           <Route path="/time" element={<Time />} />
-          <Route path="/um-a-um" element={<UmAUm />} />
+          <Route path="/gestao" element={<GestaoHub />} />
+          <Route path="/um-a-um" element={<Navigate to="/gestao?tab=1a1" replace />} />
           <Route path="/para-hoje" element={<Navigate to="/todos?tab=hoje" replace />} />
           <Route path="/reunioes" element={<Reunioes />} />
           <Route path="/reviews" element={<ReviewsHub />} />

@@ -15,14 +15,14 @@ const GROUPS = [
       ['/projetos', 'Projetos', 'folder'],
       ['/goals', 'Goals', 'target'],
       ['/time', 'Time', 'users'],
-      ['/um-a-um', '1:1', 'users'],
+      ['/gestao', 'Gestão', 'users'],
       ['/calendario', 'Calendário', 'calendar'],
     ],
   },
   {
     label: 'Registro',
     items: [
-      ['/reviews', 'Reviews', 'clipboard'],
+      ['/reviews', 'Reviews de código', 'clipboard'],
       ['/assistente', 'Assistente', 'sparkles'],
     ],
   },

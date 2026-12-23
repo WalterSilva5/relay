@@ -200,7 +200,12 @@ Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+
 - Modelos em `relay/db/models.py`: `CodeReviewSession`, `CodeReviewFile`, `CodeReviewComment`, `CodeReviewQuestion`; `Project.code_review_path` guarda a pasta destino dos `.md` (migração leve incluída).
 - Endpoints: `GET /api/projects/{id}/code-review/branches?repo_path=`, `GET/POST /api/projects/{id}/code-review/sessions`, `GET/DELETE/PATCH .../sessions/{sid}`, `POST .../sessions/{sid}/revision`, `GET .../files/{fid}/diff`, `POST .../files/{fid}/review`, `PATCH .../files/{fid}`, CRUD `.../comments` e `.../questions`, `POST .../report`, `GET .../export.md?save=0|1`, `POST .../attach`.
 - Sempre usa o provedor de IA do workspace ativo; IA só roda por clique manual (nunca ao abrir ou trocar arquivo). Sessões fixam SHAs (branch) ou snapshot dos patches (working tree), então revisões posteriores não alteram a sessão.
-- Frontend: aba **Code Review** em `/reviews?tab=code` (`pages/CodeReview.jsx` + `components/code-review/*`), com setup de repo/branches/working tree, riscos, lista de arquivos, diff com comentários em linha, parecer IA por arquivo (lentes + achados), opinião do revisor, perguntas, relatório editável/resumo curto e ações de exportar/salvar pasta/anexar. O Code Review antigo da Biblioteca redireciona para essa aba.
+- Frontend: aba **Code Review** em `/reviews?tab=code` (`pages/CodeReview.jsx` + `components/code-review/*`), com setup de repo/branches/working tree, riscos, lista de arquivos, diff com comentários em linha, parecer IA por arquivo (lentes + achados), opinião do revisor, perguntas, relatório editável/resumo curto e ações de exportar/salvar pasta/anexar. O Code Review antigo da Biblioteca redireciona para essa aba. `/reviews` contém apenas reviews técnicos: **Reviews de PR** e **Code Review**; os reviews por pessoa saíram para `/gestao`.
+
+### Gestão de pessoas (`/gestao`)
+
+- `pages/GestaoHub.jsx`: tela única de gestão com abas **Reviews** (avaliação semanal por pessoa, componente `Reviews.jsx` em modo embedded) e **1:1** (componente `UmAUm.jsx` em modo embedded); `/reviews?tab=semanais` e `/um-a-um` redirecionam para cá. Sidebar usa o item **Gestão** no lugar do antigo 1:1; `/time` segue separado.
+- `UmAUm.jsx` ganhou `embedded` (esconde o PageHeader e mantém o botão "Nova pessoa" no topo).
 
 ### Sincronização na rede (maestro entre computadores)
 

@@ -1,15 +1,20 @@
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { t } from '../i18n'
 import { PageHeader, Tabs } from '../ui'
-import Reviews from './Reviews.jsx'
 import PrReviews from './PrReviews.jsx'
 import CodeReview from './CodeReview.jsx'
 
-// Reviews num só lugar: avaliações semanais por pessoa, reviews de PR e code review de branches.
+// Reviews de código num só lugar: reviews de pull requests e code review de branches.
 export default function ReviewsHub() {
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab')
-  const tab = rawTab === 'pr' ? 'pr' : rawTab === 'code' ? 'code' : 'semanais'
+
+  // Reviews por pessoa agora ficam na tela de Gestão, junto com o 1:1.
+  if (rawTab === 'semanais') {
+    return <Navigate to="/gestao?tab=reviews" replace />
+  }
+
+  const tab = rawTab === 'code' ? 'code' : 'pr'
 
   const changeTab = (valor) => {
     if (valor === 'code') setSearchParams({ tab: 'code' }, { replace: true })
@@ -20,12 +25,11 @@ export default function ReviewsHub() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t('Reviews')}
-        description={t('Avaliações semanais por pessoa, reviews de pull requests e code review de branches.')}
+        title={t('Reviews de código')}
+        description={t('Reviews de pull requests e code review de branches.')}
       />
       <Tabs
         tabs={[
-          { value: 'semanais', label: t('Semanais') },
           { value: 'pr', label: t('Reviews de PR') },
           { value: 'code', label: t('Code Review') },
         ]}
@@ -33,7 +37,7 @@ export default function ReviewsHub() {
         onValueChange={changeTab}
         ariaLabel={t('Tipos de review')}
       />
-      {tab === 'code' ? <CodeReview embedded /> : tab === 'pr' ? <PrReviews embedded /> : <Reviews embedded />}
+      {tab === 'code' ? <CodeReview embedded /> : <PrReviews embedded />}
     </div>
   )
 }

@@ -39,7 +39,7 @@ function hojeISO() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-export default function UmAUm() {
+export default function UmAUm({ embedded = false } = {}) {
   const [people, setPeople] = useState([])
   const [personId, setPersonId] = useState(null)
   const [person, setPerson] = useState(null)
@@ -254,11 +254,17 @@ export default function UmAUm() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('1:1')}
-        description={t('Conversas de carreira e PDI, por pessoa — sem projeto, sem métricas.')}
-        actions={<Button onClick={novaPessoa}><Icon name="users" size={16} /> {t('Nova pessoa')}</Button>}
-      />
+      {embedded ? (
+        <div className="flex justify-end">
+          <Button onClick={novaPessoa}><Icon name="users" size={16} /> {t('Nova pessoa')}</Button>
+        </div>
+      ) : (
+        <PageHeader
+          title={t('1:1')}
+          description={t('Conversas de carreira e PDI, por pessoa — sem projeto, sem métricas.')}
+          actions={<Button onClick={novaPessoa}><Icon name="users" size={16} /> {t('Nova pessoa')}</Button>}
+        />
+      )}
 
       {erro && <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">{erro}</div>}
 

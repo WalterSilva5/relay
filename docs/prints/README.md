@@ -41,7 +41,7 @@ representam mais a UI principal.
 | 4 | `todos.png` | `/todos` | Objetivo do dia em texto simples, métricas (fechados/em aberto/atrasados/total), tabela com códigos, prioridade colorida, detalhes, data+hora de entrega e filtro de fechados antigos. |
 | 5 | `para-hoje.png` | `/todos?tab=hoje` | Itens de hoje com horário, prioridade, detalhes e pendências anteriores. |
 | 6 | `metricas.png` | `/dashboard?tab=metricas` | Métricas do workspace: throughput semanal, por tipo/prioridade e por projeto. |
-| 7 | `reviews-pr.png` | `/reviews?tab=pr` | Aba de Reviews de PR (tela única Reviews com abas Semanais/PRs), com review fictício e pasta de destino. |
+| 7 | `reviews-pr.png` | `/reviews?tab=pr` | Aba de Reviews de PR (tela Reviews de código com abas Reviews de PR/Code Review), com review fictício e pasta de destino. |
 | 8 | `reunioes.png` | `/reunioes` | Reuniões fictícias com resumo/seções e fluxo de gravação. |
 
 ## Checklist antes de publicar

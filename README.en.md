@@ -174,12 +174,17 @@ Tabs **Overview** and **Workspace metrics** (`/dashboard`; `/metrics` redirects 
 ### Kanban Board and Roadmap
 Customizable columns, filters by priority/epic/tag/origin/assignee, sprint selector, WIP limits, quick-add, and a **Move →** button. Large columns show a batch of cards and load the rest with "Show more". Clicking a card opens its detail. The **Roadmap** tab draws the project as an **SVG mind map/flowchart** (project → Modules → Phases/sprints → Milestones → Next) with progress, colored statuses, zoom, and tooltips, using the same metric filters (`exclude`, `excludeDeprioritized`).
 
-### Reviews
-One `/reviews` screen with tabs:
-- **Weekly**: per-person assessment in the vault format (technical/behavioural competencies, comment, evidence), with week-over-week comparison.
+### Code Reviews
+`/reviews` gathers technical reviews in two tabs:
 - **PR Reviews**: builds the review document from the PR diff (`merge-base`, conflict via `merge-tree`) with verdict and checks; exports `.md` and sends it to the configured destination. `/reviews-pr` redirects to `/reviews?tab=pr`.
 - **Assisted Code Review**: compares two local branches or the working tree (`merge-base` or tip-to-tip), pins SHAs/snapshot, lists files with status and `+/-`, renders structured diff with inline comments, flags deterministic risks (tests, migration/DDL, secrets, binaries, lockfiles), supports manual per-file AI review (default/security/performance/tests/architecture lenses, cache, cited-line validation), reviewer opinion, diff Q&A, incremental rounds, card/TODO linking, editable consolidated report with short PR summary and `.md` export (download or configured folder). Every AI call is manual and uses the active workspace provider. `relay/code_review.py`, `relay/code_review_ai.py` and `relay/api/ext_code_review.py`.
 - API: `/api/projects/{id}/pr-reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`), `/api/projects/{id}/reviews` (+ `/export.md`, `/send`, `/reopen`), and `/api/projects/{id}/code-review` (+ `/branches`, `/sessions`, `/sessions/{sid}`, `/revision`, `/files/{fid}/diff|review`, `/comments`, `/questions`, `/report`, `/export.md`, `/attach`).
+
+### People Management
+`/gestao` unifies team follow-up in two tabs:
+- **Reviews**: weekly per-person assessment in the vault format (technical/behavioural competencies, comment, evidence), with week-over-week comparison. `/reviews?tab=semanais` redirects here.
+- **1:1**: people, meetings, phase checklists, notes/transcript, documents and AI plans/analyses. `/um-a-um` redirects to `/gestao?tab=1a1`.
+- API: `/api/people`, `/api/people/{id}/one-on-ones` (+ docs, plan, analyse) and `/api/projects/{id}/reviews`.
 
 ### Assistant and Proactive Coach
 Internal AI assistant with per-workspace provider configuration (LM Studio, opencode, Claude Code CLI, or any OpenAI-compatible API), built with LangGraph. Reads the board, suggests priorities, creates TODOs, and comments on tasks.

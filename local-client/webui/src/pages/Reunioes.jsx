@@ -992,7 +992,7 @@ export default function Reunioes() {
             <div className="space-y-3">
               <p className="text-sm font-semibold text-fg">{t('Nenhuma pessoa no 1:1')}</p>
               <p className="text-sm text-fg-muted">{t('Cadastre a pessoa e o diretório de documentos dela no módulo 1:1.')}</p>
-              <Button variant="secondary" onClick={() => nav('/um-a-um')}>{t('Ir para o 1:1')}</Button>
+              <Button variant="secondary" onClick={() => nav('/gestao?tab=1a1')}>{t('Ir para o 1:1')}</Button>
             </div>
           ) : (
             <Field label={t('Pessoa do 1:1')}>
