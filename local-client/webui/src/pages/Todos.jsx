@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  addTodo, deleteTodo, genDailyReport, getDaily, getDailyActivity, getTodayItems, getTodos,
+  addTodo, deleteTodo, genDailyReport, getDaily, getDailyActivity, getTodayGoal, getTodayItems, getTodos,
   saveDaily, TODOS_REFRESH_EVENT, updateTodo,
 } from '../api'
 import { t, tf } from '../i18n'
@@ -179,6 +179,23 @@ function NotaDoDia() {
 }
 
 const TABS = ['todos', 'hoje', 'nota']
+const CACHE_TODAY_KEY = 'relay.todaySnapshot'
+const CACHE_GOAL_KEY = 'relay.dayGoal'
+
+function lerCacheDodia(chave) {
+  try {
+    const bruto = JSON.parse(localStorage.getItem(chave) || 'null')
+    if (bruto && bruto.date === hojeLocal()) return bruto
+  } catch { /* sem cache */ }
+  return null
+}
+
+function gravarCacheDoDia(chave, valor) {
+  try {
+    if (valor && valor.date === hojeLocal()) localStorage.setItem(chave, JSON.stringify(valor))
+    else localStorage.removeItem(chave)
+  } catch { /* sem storage */ }
+}
 
 function ordenarPorPrioridade(a, b) {
   const pa = a.priorityNum ?? 9999
@@ -253,7 +270,8 @@ export default function Todos() {
   const tabInicial = searchParams.get('tab')
   const [tab, setTab] = useState(TABS.includes(tabInicial) ? tabInicial : 'todos')
   const [todos, setTodos] = useState([])
-  const [hoje, setHoje] = useState(null)
+  const [hoje, setHoje] = useState(() => lerCacheDodia(CACHE_TODAY_KEY))
+  const [goal, setGoal] = useState(() => lerCacheDodia(CACHE_GOAL_KEY))
   const [detalhesTodo, setDetalhesTodo] = useState(null)
   const [text, setText] = useState('')
   const [priorityNum, setPriorityNum] = useState('')
@@ -274,11 +292,23 @@ export default function Todos() {
   })
   const [error, setError] = useState('')
 
-  const loadHoje = () => getTodayItems().then(setHoje).catch(() => {})
+  const loadHoje = () => getTodayItems()
+    .then((d) => {
+      setHoje(d)
+      gravarCacheDoDia(CACHE_TODAY_KEY, d)
+    })
+    .catch(() => {})
+  const loadGoal = () => getTodayGoal()
+    .then((g) => {
+      setGoal(g)
+      gravarCacheDoDia(CACHE_GOAL_KEY, g)
+    })
+    .catch(() => {})
   const loadTodos = () => getTodos().then(setTodos).catch((e) => setError(String(e.message || e)))
   const load = () => {
     loadTodos()
     loadHoje()
+    loadGoal()
   }
 
   useEffect(() => {
@@ -582,6 +612,7 @@ export default function Todos() {
 
       {hoje ? (() => {
         const r = resumoDoDia(hoje)
+        const textoGoal = goal?.objetivo || r.objetivo
         return (
           <div className="space-y-3">
             <Card padding="sm" className="border-accent/30 bg-accent-soft/20">
@@ -591,7 +622,7 @@ export default function Todos() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{t('Objetivo do dia')}</p>
-                  <p className="mt-0.5 break-words text-sm font-medium text-fg">{r.objetivo}</p>
+                  <p className="mt-0.5 break-words text-sm font-medium text-fg">{textoGoal}</p>
                 </div>
               </div>
             </Card>

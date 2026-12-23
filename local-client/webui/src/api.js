@@ -394,6 +394,50 @@ export const reopenReview = (projectId, id) =>
 export const reviewExportUrl = (projectId, id) =>
   `/api/projects/${projectId}/reviews/${id}/export.md`
 
+// Code review assistido (comparação de branches/working tree)
+export const getCodeReviewBranches = (projectId, repoPath) =>
+  api.get(`/projects/${projectId}/code-review/branches`, { params: { repo_path: repoPath } }).then((r) => r.data)
+export const listCodeReviewSessions = (projectId) =>
+  api.get(`/projects/${projectId}/code-review/sessions`).then((r) => r.data)
+export const createCodeReviewSession = (projectId, body) =>
+  api.post(`/projects/${projectId}/code-review/sessions`, body).then((r) => r.data)
+export const getCodeReviewSession = (projectId, sessionId) =>
+  api.get(`/projects/${projectId}/code-review/sessions/${sessionId}`).then((r) => r.data)
+export const deleteCodeReviewSession = (projectId, sessionId) =>
+  api.delete(`/projects/${projectId}/code-review/sessions/${sessionId}`).then((r) => r.data)
+export const createCodeReviewRevision = (projectId, sessionId) =>
+  api.post(`/projects/${projectId}/code-review/sessions/${sessionId}/revision`).then((r) => r.data)
+export const getCodeReviewDiff = (projectId, sessionId, fileId) =>
+  api.get(`/projects/${projectId}/code-review/sessions/${sessionId}/files/${fileId}/diff`).then((r) => r.data)
+export const reviewCodeReviewFile = (projectId, sessionId, fileId, body) =>
+  api.post(`/projects/${projectId}/code-review/sessions/${sessionId}/files/${fileId}/review`, body).then((r) => r.data)
+export const updateCodeReviewFile = (projectId, sessionId, fileId, body) =>
+  api.patch(`/projects/${projectId}/code-review/sessions/${sessionId}/files/${fileId}`, body).then((r) => r.data)
+export const listCodeReviewComments = (projectId, sessionId) =>
+  api.get(`/projects/${projectId}/code-review/sessions/${sessionId}/comments`).then((r) => r.data)
+export const createCodeReviewComment = (projectId, sessionId, fileId, body) =>
+  api.post(`/projects/${projectId}/code-review/sessions/${sessionId}/files/${fileId}/comments`, body).then((r) => r.data)
+export const updateCodeReviewComment = (projectId, sessionId, commentId, body) =>
+  api.patch(`/projects/${projectId}/code-review/sessions/${sessionId}/comments/${commentId}`, body).then((r) => r.data)
+export const deleteCodeReviewComment = (projectId, sessionId, commentId) =>
+  api.delete(`/projects/${projectId}/code-review/sessions/${sessionId}/comments/${commentId}`).then((r) => r.data)
+export const listCodeReviewQuestions = (projectId, sessionId) =>
+  api.get(`/projects/${projectId}/code-review/sessions/${sessionId}/questions`).then((r) => r.data)
+export const askCodeReviewQuestion = (projectId, sessionId, body) =>
+  api.post(`/projects/${projectId}/code-review/sessions/${sessionId}/questions`, body).then((r) => r.data)
+export const updateCodeReviewQuestion = (projectId, sessionId, questionId, body) =>
+  api.patch(`/projects/${projectId}/code-review/sessions/${sessionId}/questions/${questionId}`, body).then((r) => r.data)
+export const deleteCodeReviewQuestion = (projectId, sessionId, questionId) =>
+  api.delete(`/projects/${projectId}/code-review/sessions/${sessionId}/questions/${questionId}`).then((r) => r.data)
+export const generateCodeReviewReport = (projectId, sessionId) =>
+  api.post(`/projects/${projectId}/code-review/sessions/${sessionId}/report`, {}).then((r) => r.data)
+export const updateCodeReviewSession = (projectId, sessionId, body) =>
+  api.patch(`/projects/${projectId}/code-review/sessions/${sessionId}`, body).then((r) => r.data)
+export const codeReviewExportUrl = (projectId, sessionId, save = false) =>
+  `/api/projects/${projectId}/code-review/sessions/${sessionId}/export.md${save ? '?save=1' : ''}`
+export const attachCodeReview = (projectId, sessionId, body) =>
+  api.post(`/projects/${projectId}/code-review/sessions/${sessionId}/attach`, body).then((r) => r.data)
+
 // Análise de reunião com o contexto do projeto
 // Gravação ao vivo (hotkey/tray ou botão) — com escolha de contexto
 export const getLiveStatus = () => api.get('/recordings/live/status').then((r) => r.data)
@@ -433,6 +477,8 @@ export const markTodayBriefingSeen = (projectId) =>
   api.post('/today/briefing/seen', { projectId }).then((r) => r.data)
 export const saveTodayPlan = (body) =>
   api.post('/today/plan', body).then((r) => { emitTodosChanged(); return r.data })
+export const getTodayGoal = (refresh = false) =>
+  api.get('/today/goal', { params: refresh ? { refresh: 'true' } : {} }).then((r) => r.data)
 export const getTodayItems = (date) =>
   api.get('/today/items', { params: date ? { date } : {} }).then((r) => r.data)
 export const addTodayItem = (body) =>

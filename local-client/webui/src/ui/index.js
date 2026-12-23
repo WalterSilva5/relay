@@ -29,3 +29,8 @@ export { Dialog } from './Dialog.jsx'
 export { ConfirmDialog } from './ConfirmDialog.jsx'
 export { ToastProvider, useToast } from './Toast.jsx'
 export { NotificationCard, NotificationAction } from './NotificationCard.jsx'
+export {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub,
+  DropdownMenuSubTrigger, DropdownMenuSubContent,
+} from './DropdownMenu.jsx'

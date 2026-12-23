@@ -10,7 +10,6 @@ import {
   archiveTask,
   unarchiveTask,
   getArchived,
-  getGoals,
   getMembers,
   createMember,
   deleteMember,
@@ -39,6 +38,7 @@ import TaskDetail from '../components/TaskDetail.jsx'
 import ProjectDaily from '../components/ProjectDaily.jsx'
 import TodayBriefingDialog from '../components/TodayBriefingDialog.jsx'
 import RoadmapMindmap from '../components/RoadmapMindmap.jsx'
+import KanbanBoard from '../components/kanban/KanbanBoard.jsx'
 import SprintPlanning from './SprintPlanning.jsx'
 import { t, tf } from '../i18n'
 import { typeLabel, PRIORITY_LABELS } from '../colors.js'
@@ -259,7 +259,6 @@ export default function Board() {
   const [expandedCols, setExpandedCols] = useState({})
 
   // Métricas do projeto (acordeão)
-  const [goals, setGoals] = useState([])
   const [metricsOpen, setMetricsOpen] = useState(true)
   const [dimensions, setDimensions] = useState(null)
   const [stages, setStages] = useState(null)
@@ -347,11 +346,6 @@ export default function Board() {
     getArchived(projectId)
       .then(setArchived)
       .catch((e) => setError(apiError(e)))
-
-  const loadGoals = () =>
-    getGoals(projectId)
-      .then(setGoals)
-      .catch(() => setGoals([]))
 
   const loadMembers = () =>
     getMembers(projectId)
@@ -500,7 +494,6 @@ export default function Board() {
     load()
     loadSprints()
     loadArchived()
-    loadGoals()
     loadMembers()
     loadLinks()
     loadMetrics(excludedStages)
@@ -749,32 +742,12 @@ export default function Board() {
   const limiteParado = Date.now() - LIMITE_PARADO_DIAS * 24 * 60 * 60 * 1000
   const parados = mTasksAll.filter((tk) => fluxoIds.has(tk.columnId) && tk.updatedAt && new Date(tk.updatedAt).getTime() < limiteParado)
   const alertasLocais = new Set([...vencidos, ...parados].filter((tk) => tk.isLocal).map((tk) => tk.id)).size
-  const goalsAtrasados = goals.filter((g) => {
-    if (!g.dueDate) return false
-    if (new Date(g.dueDate) >= today0) return false
-    let q = tasksMetric
-    if (g.tag) q = q.filter((tk) => tk.labels?.some((l) => l.name === g.tag))
-    if (g.epicId) q = q.filter((tk) => tk.epics?.some((e) => e.id === g.epicId))
-    if (g.sprintId) q = q.filter((tk) => tk.sprintId === g.sprintId)
-    const tot = q.length
-    const done = q.filter((tk) => doneColIds.has(tk.columnId)).length
-    return done < tot
-  }).length
   const metricSummary = []
   if (devPct < 100) metricSummary.push(`${t('dev')} ${devPct}%`)
   if (pct < 100) metricSummary.push(`${t('finalizado')} ${pct}%`)
   if (wipAlerts.length) metricSummary.push(`⚠ WIP ${wipAlerts.length}`)
   if (vencidos.length) metricSummary.push(`${vencidos.length} vencida(s)` )
   if (parados.length) metricSummary.push(`• ${parados.length} parada(s)`)
-  if (goalsAtrasados) metricSummary.push(`${goalsAtrasados} atrasado(s)`)
-  const goalProgress = (g) => {
-    let q = tasksMetric
-    if (g.tag) q = q.filter((tk) => tk.labels?.some((l) => l.name === g.tag))
-    if (g.epicId) q = q.filter((tk) => tk.epics?.some((e) => e.id === g.epicId))
-    if (g.sprintId) q = q.filter((tk) => tk.sprintId === g.sprintId)
-    const tot = q.length; const done = q.filter((tk) => doneColIds.has(tk.columnId)).length
-    return [done, tot, tot ? Math.round(done/tot*100) : 0]
-  }
   const daysUntil = (d) => Math.round((new Date(d) - today0) / 86400000)
   const toneForDays = (d, warn=7) => d < 0 ? 'text-danger' : d <= warn ? 'text-warning' : 'text-fg-muted'
 
@@ -1092,125 +1065,24 @@ export default function Board() {
             )}
 
             {!showArchived && (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:overflow-x-auto sm:pb-2">
-                {filteredCols.map((col, colIndex) => {
-                  const orig = cols.find((c) => c.id === col.id)
-                  const wipOver = orig?.wipLimit && orig.tasks.length > orig.wipLimit
-                  const countText = orig?.wipLimit ? `${col.tasks.length}/${orig.wipLimit}` : String(col.tasks.length)
-                  return (
-                    <Card key={col.id} padding="none" className="flex max-h-[70vh] w-full flex-col overflow-hidden sm:w-80 sm:shrink-0">
-                      <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-surface px-3 py-2">
-                        <svg viewBox="0 0 8 8" className="size-2 shrink-0" aria-hidden="true">
-                          <circle cx="4" cy="4" r="4" className={FILL_CLASS[PIE_TONES[colIndex % PIE_TONES.length]]} />
-                        </svg>
-                        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{col.name}</h3>
-                        <Badge variant={wipOver ? 'danger' : 'neutral'} title={wipOver ? t('Acima do WIP') : undefined}>{countText}</Badge>
-                      </div>
-
-                      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
-                        {col.tasks.length === 0 && (
-                          <EmptyState title={t('Vazio')} className="py-4" />
-                        )}
-
-                        {col.tasks.slice(0, expandedCols[col.id] ? col.tasks.length : 20).map((task) => (
-                          <Card
-                            key={task.id}
-                            padding="sm"
-                            className="cursor-pointer"
-                            onClick={() => setOpenCode(task.code)}
-                            title={`${typeLabel(task.type)} · ${t('Prioridade')}: ${PRIORITY_LABELS[task.priority] || task.priority}${task.isLocal ? ' · ' + t('tarefa local') : ''}`}
-                          >
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-xs text-fg-muted">
-                                {task.code}
-                                {task.isLocal && (
-                                  <Badge variant="warning" size="sm" title={t('Tarefa local: não sincroniza com o board externo')}>{t('LOCAL')}</Badge>
-                                )}
-                              </span>
-                              <span className="flex shrink-0 items-center gap-1.5">
-                                <Badge variant={PRIORITY_VARIANT[task.priority] || 'neutral'} size="sm" title={`${t('Prioridade')}: ${PRIORITY_LABELS[task.priority] || task.priority}`}>
-                                  {PRIORITY_LABELS[task.priority] || task.priority}
-                                </Badge>
-                                {task.assignee && <Avatar name={task.assignee} size="sm" title={task.assignee} />}
-                              </span>
-                            </div>
-
-                            <div className="my-1.5 text-md font-medium text-fg">{task.title}</div>
-
-                            <div className="mb-1 flex flex-wrap gap-1">
-                              <Badge variant={TYPE_VARIANT[task.type] || 'neutral'} size="sm" title={t('Tipo da tarefa')}>{typeLabel(task.type)}</Badge>
-                              {(task.epics || []).slice(0,2).map((ep) => (
-                                <Badge key={ep.id} variant="outline" size="sm">{ep.name}</Badge>
-                              ))}
-                              {(task.labels || []).slice(0,4).map((lb) => (
-                                <Chip key={lb.id} dot>{lb.name}</Chip>
-                              ))}
-                            </div>
-
-                            {task.dueDate && (
-                              <p className={`text-xs ${ehVencida(task) ? 'font-bold text-danger' : 'text-fg-muted'}`}>
-                                📅 {new Date(task.dueDate).toLocaleDateString()}
-                              </p>
-                            )}
-
-                            <div className="mt-2 space-y-1.5" onClick={(e) => e.stopPropagation()}>
-                              <Select
-                                size="sm"
-                                value={task.sprintId != null ? String(task.sprintId) : '__backlog__'}
-                                onValueChange={(v) => assignSprint(task, v === '__backlog__' ? '' : v)}
-                                options={cardSprintOptions(task)}
-                                ariaLabel={t('Sprint da tarefa')}
-                              />
-                              <Select
-                                size="sm"
-                                value={task.assignee || '__none__'}
-                                onValueChange={(v) => assignTask(task, v === '__none__' ? '' : v)}
-                                options={cardAssigneeOptions(task)}
-                                ariaLabel={t('Responsável')}
-                              />
-                            </div>
-
-                            <div className="mt-2 flex items-center justify-between gap-2">
-                              <div onClick={(e) => e.stopPropagation()}>
-                                {!col.isDone ? (
-                                  <Button variant="ghost" size="sm" onClick={() => advance(task, cols)}>{t('Mover →')}</Button>
-                                ) : (
-                                  <Button variant="ghost" size="sm" onClick={() => onArchive(task)}>{t('Arquivar')}</Button>
-                                )}
-                              </div>
-                            </div>
-                          </Card>
-                        ))}
-
-                        {!expandedCols[col.id] && col.tasks.length > 20 && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="w-full"
-                            onClick={() => setExpandedCols((atual) => ({ ...atual, [col.id]: true }))}
-                          >
-                            {tf('Mostrar mais {n}', { n: col.tasks.length - 20 })}
-                          </Button>
-                        )}
-
-                        <div className="mt-auto flex items-center gap-1.5">
-                          <Input
-                            size="sm"
-                            placeholder={t('Nova tarefa...')}
-                            aria-label={t('Nova tarefa...')}
-                            value={newTitles[col.id] || ''}
-                            onChange={(e) => setNewTitles({ ...newTitles, [col.id]: e.target.value })}
-                            onKeyDown={(e) => e.key === 'Enter' && addTask(col.id)}
-                          />
-                          <Button size="sm" iconOnly aria-label={t('Adicionar')} title={t('Adicionar')} onClick={() => addTask(col.id)}>
-                            <Icon name="plus" size={16} />
-                          </Button>
-                        </div>
-                      </div>
-                    </Card>
-                  )
-                })}
-              </div>
+              <KanbanBoard
+                columns={filteredCols}
+                allColumns={cols}
+                sprints={sprints}
+                expandedCols={expandedCols}
+                onExpandColumn={(colId) => setExpandedCols((atual) => ({ ...atual, [colId]: true }))}
+                newTitles={newTitles}
+                onNewTitleChange={(colId, valor) => setNewTitles({ ...newTitles, [colId]: valor })}
+                onAddTask={addTask}
+                onOpen={(task) => setOpenCode(task.code)}
+                onAdvance={(task) => advance(task, cols)}
+                onArchive={onArchive}
+                onAssignSprint={assignSprint}
+                onAssignTask={assignTask}
+                sprintOptionsFor={cardSprintOptions}
+                assigneeOptionsFor={cardAssigneeOptions}
+                overdueFor={ehVencida}
+              />
             )}
           </div>
         )}
@@ -1580,7 +1452,7 @@ export default function Board() {
               </Card>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Card padding="sm">
                 <SectionTitle>{t('Alertas')}</SectionTitle>
                 <div className="mt-2 space-y-1 text-sm">
@@ -1597,31 +1469,12 @@ export default function Board() {
               <Card padding="sm">
                 <SectionTitle>{t('Prazos')}</SectionTitle>
                 <div className="mt-2 space-y-1 text-sm">
-                  {goals.filter((g)=>g.dueDate).length===0 && !activeSprint?.endDate && !board?.targetDate
+                  {!activeSprint?.endDate && !board?.targetDate
                     ? <p className="text-fg-muted">{t('Nenhum prazo definido.')}</p>
                     : <>
                       {activeSprint?.endDate && (() => { const d = daysUntil(activeSprint.endDate); return (<p className={toneForDays(d, 7)}>{'\u2022'} {d >= 0 ? tf('{d} dias para fechar a sprint {name}', { name: activeSprint.name, d }) : tf('Sprint {name} atrasada há {d}d', { name: activeSprint.name, d: Math.abs(d) })} — {new Date(activeSprint.endDate).toLocaleDateString()}</p>) })()}
                       {board?.targetDate && (() => { const d = daysUntil(board.targetDate); return (<p className={toneForDays(d, 7)}>{'\u2022'} {d >= 0 ? tf('{d} dias para finalizar o projeto', { d }) : tf('Projeto atrasado há {d}d', { d: Math.abs(d) })} — {new Date(board.targetDate).toLocaleDateString()}</p>) })()}
-                      {goals.filter((g)=>g.dueDate).slice(0,4).map((g)=>{ const [d,tot]=goalProgress(g); const days=daysUntil(g.dueDate); const col=toneForDays(days, 7); return (<p key={g.id} className={col}>{'\u2022'} {g.name} — {new Date(g.dueDate).toLocaleDateString()} ({days}d) {d}/{tot}</p>) })}
                     </>}
-                </div>
-              </Card>
-
-              <Card padding="sm">
-                <SectionTitle>{t('Objetivos')}</SectionTitle>
-                <div className="mt-2 space-y-2">
-                  {goals.length===0
-                    ? <p className="text-sm text-fg-muted">{t('Nenhum goal — crie em Goals.')}</p>
-                    : goals.slice(0,4).map((g)=>{ const [d,tot,p]=goalProgress(g); const days=g.dueDate?Math.round((new Date(g.dueDate)-today0)/86400000):null; return (
-                      <div key={g.id}>
-                        <div className="flex items-baseline justify-between gap-1.5 text-sm font-semibold">
-                          <span className="min-w-0 flex-1 truncate">{g.name}</span>
-                          {days!==null && <span className={`text-xs ${days<0?'text-danger':days<=3?'text-warning':'text-fg-muted'}`}>{days>=0?`${days}d`:`${Math.abs(days)}d atraso`}</span>}
-                        </div>
-                        <Progress value={p} size="sm" className="mt-1" label={g.name} />
-                        <div className="text-xs text-fg-muted">{p}% ({d}/{tot})</div>
-                      </div>
-                    )})}
                 </div>
               </Card>
             </div>

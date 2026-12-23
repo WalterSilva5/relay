@@ -167,6 +167,7 @@ class Project(Base):
     hide_assignee = Column(Boolean, default=True)  # oculta "Por responsável" (métricas e PDF)
     daily_docs_path = Column(String(500), default="")  # raiz dos docs de daily no vault (avanço ontem→hoje)
     pr_reviews_path = Column(String(500), default="")  # pasta destino dos reviews de PR (NN-review-pr-<id>-<slug>.md)
+    code_review_path = Column(String(500), default="")  # pasta destino dos relatórios .md de code review
     created_at = Column(DateTime, default=datetime.utcnow)
 
     columns = relationship("BoardColumn", back_populates="project", cascade="all,delete-orphan", order_by="BoardColumn.order")
@@ -1199,6 +1200,9 @@ def _run_light_migrations(engine):
         if "pr_reviews_path" not in pcols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE projects ADD COLUMN pr_reviews_path VARCHAR(500) DEFAULT ''"))
+        if "code_review_path" not in pcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE projects ADD COLUMN code_review_path VARCHAR(500) DEFAULT ''"))
     if "study_plans" in tables:
         spcols = {c["name"] for c in insp.get_columns("study_plans")}
         if "docs_path" not in spcols:
@@ -1676,6 +1680,105 @@ class PrReview(Base):
     sent_at = Column(DateTime)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class CodeReviewSession(Base):
+    """Sessão de code review assistido sobre um diff de branch ou worktree."""
+
+    __tablename__ = "code_review_sessions"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    repo_path = Column(String(500), default="")
+    target_kind = Column(String(20), default="branch")  # branch|worktree
+    base_ref = Column(String(300), default="")
+    head_ref = Column(String(300), default="")
+    base_sha = Column(String(64), default="")
+    head_sha = Column(String(64), default="")  # worktree: hash do snapshot
+    merge_base_sha = Column(String(64), default="")
+    compare_mode = Column(String(20), default="three")  # three|two
+    parent_session_id = Column(Integer, ForeignKey("code_review_sessions.id", ondelete="SET NULL"), nullable=True)
+    round_no = Column(Integer, default=1)  # serialize como "round"
+    linked_task_id = Column(Integer, ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True)
+    linked_todo_id = Column(Integer, ForeignKey("todos.id", ondelete="SET NULL"), nullable=True)
+    risk_flags_json = Column(Text, default="[]")
+    report_md = Column(Text, default="")
+    short_summary_md = Column(Text, default="")
+    report_generated_at = Column(DateTime)
+    report_model = Column(String(200), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    files = relationship("CodeReviewFile", back_populates="session", cascade="all, delete-orphan", order_by="CodeReviewFile.id")
+    comments = relationship("CodeReviewComment", back_populates="session", cascade="all, delete-orphan")
+    questions = relationship("CodeReviewQuestion", back_populates="session", cascade="all, delete-orphan")
+
+
+class CodeReviewFile(Base):
+    """Arquivo alterado dentro de uma sessão de code review."""
+
+    __tablename__ = "code_review_files"
+
+    id = Column(Integer, primary_key=True)
+    session_id = Column(Integer, ForeignKey("code_review_sessions.id", ondelete="CASCADE"), nullable=False)
+    path = Column(String(1000), default="")
+    old_path = Column(String(1000), default="")
+    status = Column(String(10), default="M")  # A|M|D|R|C...
+    additions = Column(Integer, default=0)
+    deletions = Column(Integer, default=0)
+    is_binary = Column(Boolean, default=False)
+    patch_hash = Column(String(64), default="")
+    patch_text = Column(Text, default="")  # snapshot apenas para worktree
+    ignored = Column(Boolean, default=False)
+    reviewed_by_user = Column(Boolean, default=False)
+    reviewed_at = Column(DateTime)
+    user_opinion = Column(Text, default="")
+    ai_status = Column(String(20), default="idle")  # idle|done|error
+    ai_lens = Column(String(20), default="default")
+    ai_verdict = Column(String(30), default="")
+    ai_opinion = Column(Text, default="")
+    ai_summary = Column(Text, default="")
+    ai_findings_json = Column(Text, default="[]")
+    ai_suggestions_json = Column(Text, default="[]")
+    ai_model = Column(String(200), default="")
+    ai_prompt_version = Column(String(20), default="")
+    ai_generated_at = Column(DateTime)
+    ai_error = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    session = relationship("CodeReviewSession", back_populates="files")
+
+
+class CodeReviewComment(Base):
+    """Comentário de linha feito pelo revisor em um arquivo do review."""
+
+    __tablename__ = "code_review_comments"
+
+    id = Column(Integer, primary_key=True)
+    session_id = Column(Integer, ForeignKey("code_review_sessions.id", ondelete="CASCADE"), nullable=False)
+    file_id = Column(Integer, ForeignKey("code_review_files.id", ondelete="CASCADE"), nullable=False)
+    side = Column(String(4), default="new")  # new|old
+    line = Column(Integer, nullable=False)
+    body = Column(Text, default="")
+    resolved = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    session = relationship("CodeReviewSession", back_populates="comments")
+
+
+class CodeReviewQuestion(Base):
+    """Pergunta do revisor sobre o diff (opcionalmente vinculada a um arquivo)."""
+
+    __tablename__ = "code_review_questions"
+
+    id = Column(Integer, primary_key=True)
+    session_id = Column(Integer, ForeignKey("code_review_sessions.id", ondelete="CASCADE"), nullable=False)
+    file_id = Column(Integer, ForeignKey("code_review_files.id", ondelete="SET NULL"), nullable=True)
+    question = Column(Text, default="")
+    answer_md = Column(Text, default="")
+    model = Column(String(200), default="")
+    include_in_report = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    session = relationship("CodeReviewSession", back_populates="questions")
 
 
 class Snippet(Base):

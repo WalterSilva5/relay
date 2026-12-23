@@ -859,6 +859,7 @@ def _project_dict(p: Project) -> dict:
         "hideAssignee": bool(getattr(p, "hide_assignee", False)),
         "dailyDocsPath": getattr(p, "daily_docs_path", "") or "",
         "prReviewsPath": getattr(p, "pr_reviews_path", "") or "",
+        "codeReviewPath": getattr(p, "code_review_path", "") or "",
         "links": [_link_dict(l) for l in getattr(p, "links", [])],
         "createdAt": p.created_at.isoformat() if p.created_at else None,
     }
@@ -1238,6 +1239,15 @@ def update_project(project_id: int, body: dict, s: Session = Depends(db)):
                 raise HTTPException(400, "prReviewsPath deve ser absoluto")
             raw = abs_raw
         p.pr_reviews_path = raw
+    if "codeReviewPath" in body or "code_review_path" in body:
+        from pathlib import Path as _Path
+        raw = (body.get("codeReviewPath", body.get("code_review_path")) or "").strip()
+        if raw:
+            abs_raw = str(_Path(raw).expanduser())
+            if not abs_raw.startswith("/"):
+                raise HTTPException(400, "codeReviewPath deve ser absoluto")
+            raw = abs_raw
+        p.code_review_path = raw
     s.commit()
     return _project_dict(p)
 
@@ -7584,6 +7594,7 @@ from relay.api import ext_misc as _ext_misc
 from relay.api import ext_one_on_one as _ext_one_on_one
 from relay.api import ext_today as _ext_today
 from relay.api import ext_techlinks as _ext_techlinks
+from relay.api import ext_code_review as _ext_code_review
 
 app.include_router(_ext_board.router)
 app.include_router(_ext_english.router)
@@ -7593,6 +7604,7 @@ app.include_router(_ext_misc.router)
 app.include_router(_ext_one_on_one.router)
 app.include_router(_ext_today.router)
 app.include_router(_ext_techlinks.router)
+app.include_router(_ext_code_review.router)
 app.include_router(_ext_sync.router)
 
 

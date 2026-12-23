@@ -106,6 +106,14 @@ def today_plan(body: PlanBody, s: Session = Depends(db)):
     return {"ok": True, "created": len(criados), **today_mod.listar(s, dia)}
 
 
+@router.get("/api/today/goal")
+def today_goal(refresh: bool = False, s: Session = Depends(db)):
+    """Meta/objetivo do dia salvo em `<workspace>/day_goal.json` (uma geração/dia)."""
+    from relay.day_goal import get_goal
+
+    return get_goal(s, force=refresh)
+
+
 @router.get("/api/today/items")
 def today_items(date: Optional[str] = None, s: Session = Depends(db)):
     return today_mod.listar(s, _validar_dia(date))

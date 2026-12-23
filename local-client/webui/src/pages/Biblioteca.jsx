@@ -13,7 +13,6 @@ import {
   scanTodos,
   importTodos,
   triageBug,
-  codeReview,
   gitStatus,
   getTimeLogs,
   logTime,
@@ -569,121 +568,17 @@ function TriageTab() {
   )
 }
 
-function CodeReviewTab() {
-  const [path, setPath] = useState('')
-  const [base, setBase] = useState('')
-  const [taskCode, setTaskCode] = useState('')
-  const [review, setReview] = useState(null)
-  const [status, setStatus] = useState('')
-  const [loading, setLoading] = useState(false)
-
-  const run = async (post) => {
-    if (!path.trim()) return setStatus(t('Informe o caminho do repositório'))
-    setLoading(true)
-    setStatus(t('Revisando...'))
-    try {
-      const r = await codeReview({
-        path, base, taskCode: post && taskCode.trim() ? taskCode.trim() : undefined,
-      })
-      setReview(r.review)
-      setStatus(r.posted ? `${t('Comentário postado na tarefa')}` : '')
-    } catch (e) {
-      setStatus(e.response?.data?.detail || String(e.message || e))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const severityVariant = (severity) => {
-    if (severity === 'HIGH') return 'danger'
-    if (severity === 'MEDIUM') return 'warning'
-    return 'neutral'
-  }
-
+function CodeReviewMoved() {
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-fg-muted">
-        {t('Aponte um repositório e uma base (branch/ref). A IA revisa o diff.')}
-      </p>
-
-      <Card>
-        <Field label={t('Pasta do repositório...')}>
-          <Input
-            placeholder={t('Pasta do repositório...')}
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-          />
-        </Field>
-
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <Field label={t('Base')}>
-            <Input
-              placeholder={t('Base (ex.: main, HEAD~1) — vazio = alterações locais')}
-              value={base}
-              onChange={(e) => setBase(e.target.value)}
-            />
-          </Field>
-          <Field label={t('Tarefa')}>
-            <Input
-              placeholder={t('Tarefa (ex.: PROJ-1)')}
-              value={taskCode}
-              onChange={(e) => setTaskCode(e.target.value)}
-            />
-          </Field>
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button onClick={() => run(false)} loading={loading} disabled={loading}>
-            {loading ? t('Revisando...') : t('Revisar com IA')}
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => run(true)}
-            disabled={loading || !taskCode.trim()}
-          >
-            {t('Revisar e comentar na tarefa')}
-          </Button>
-          {status && <span className="text-sm text-fg-muted">{status}</span>}
-        </div>
-      </Card>
-
-      {review && (
-        <Card>
-          {review.summary && <p className="text-sm text-fg">{review.summary}</p>}
-
-          {review.issues?.length > 0 && (
-            <div className="mt-3">
-              <SectionTitle>{t('Problemas')}</SectionTitle>
-              <ul className="mt-2 space-y-2 text-sm">
-                {review.issues.map((it, i) => (
-                  <li key={i} className="flex flex-wrap items-start gap-2">
-                    <Badge variant={severityVariant(it.severity)}>{it.severity}</Badge>
-                    <span className="min-w-0 break-words">
-                      {it.file && <code className="text-xs text-fg-muted">{it.file}</code>}
-                      {it.file ? ' — ' : ''}
-                      {it.note}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {review.suggestions?.length > 0 && (
-            <div className="mt-3">
-              <SectionTitle>{t('Sugestões')}</SectionTitle>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-                {review.suggestions.map((x, i) => <li key={i}>{x}</li>)}
-              </ul>
-            </div>
-          )}
-
-          {review.truncated && (
-            <p className="mt-2 text-xs text-fg-muted">{t('(diff truncado para revisão)')}</p>
-          )}
-        </Card>
-      )}
-    </div>
+    <Card>
+      <CardHeader
+        title={t('Code review agora fica em Reviews')}
+        description={t('O code review assistido de branches e working tree foi para Reviews → Code Review.')}
+      />
+      <Button as="a" href="/reviews?tab=code" className="mt-2">
+        {t('Abrir Code Review')}
+      </Button>
+    </Card>
   )
 }
 
@@ -952,7 +847,7 @@ export default function Biblioteca() {
     { value: 'runbooks', label: t('Runbooks'), content: <RunbooksTab /> },
     { value: 'import', label: t('Importar do código'), content: <ImportTab /> },
     { value: 'triage', label: t('Triagem de bugs'), content: <TriageTab /> },
-    { value: 'review', label: t('Code review'), content: <CodeReviewTab /> },
+    { value: 'review', label: t('Code review'), content: <CodeReviewMoved /> },
     { value: 'git', label: t('Git'), content: <GitTab /> },
     { value: 'time', label: t('Tempo'), content: <TimeTab /> },
   ]

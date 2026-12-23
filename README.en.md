@@ -178,7 +178,8 @@ Customizable columns, filters by priority/epic/tag/origin/assignee, sprint selec
 One `/reviews` screen with tabs:
 - **Weekly**: per-person assessment in the vault format (technical/behavioural competencies, comment, evidence), with week-over-week comparison.
 - **PR Reviews**: builds the review document from the PR diff (`merge-base`, conflict via `merge-tree`) with verdict and checks; exports `.md` and sends it to the configured destination. `/reviews-pr` redirects to `/reviews?tab=pr`.
-- API: `/api/projects/{id}/pr-reviews` and `/api/projects/{id}/reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`).
+- **Assisted Code Review**: compares two local branches or the working tree (`merge-base` or tip-to-tip), pins SHAs/snapshot, lists files with status and `+/-`, renders structured diff with inline comments, flags deterministic risks (tests, migration/DDL, secrets, binaries, lockfiles), supports manual per-file AI review (default/security/performance/tests/architecture lenses, cache, cited-line validation), reviewer opinion, diff Q&A, incremental rounds, card/TODO linking, editable consolidated report with short PR summary and `.md` export (download or configured folder). Every AI call is manual and uses the active workspace provider. `relay/code_review.py`, `relay/code_review_ai.py` and `relay/api/ext_code_review.py`.
+- API: `/api/projects/{id}/pr-reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`), `/api/projects/{id}/reviews` (+ `/export.md`, `/send`, `/reopen`), and `/api/projects/{id}/code-review` (+ `/branches`, `/sessions`, `/sessions/{sid}`, `/revision`, `/files/{fid}/diff|review`, `/comments`, `/questions`, `/report`, `/export.md`, `/attach`).
 
 ### Assistant and Proactive Coach
 Internal AI assistant with per-workspace provider configuration (LM Studio, opencode, Claude Code CLI, or any OpenAI-compatible API), built with LangGraph. Reads the board, suggests priorities, creates TODOs, and comments on tasks.
@@ -343,7 +344,7 @@ The API runs at `http://127.0.0.1:9777/api` without authentication. Main endpoin
 | Routine & closing | `GET/POST /api/day-closing`, `POST /api/day-closing/questions|review`, `GET/PUT /api/daily-routine` |
 | LAN sync | `GET /api/sync/status|peers`, `PUT/DELETE /api/sync/password`, `POST /api/sync/pull|push` |
 | Studies | `POST/GET /api/study/plans`, `PATCH/DELETE /api/study/plans/{id}` |
-| Reviews | `POST/GET /api/projects/{id}/reviews`, `POST/GET /api/projects/{id}/pr-reviews` |
+| Reviews | `POST/GET /api/projects/{id}/reviews`, `POST/GET /api/projects/{id}/pr-reviews`, `GET/POST /api/projects/{id}/code-review/sessions` (+ branches, revision, diff, review, comments, questions, report, export.md, attach) |
 | History | `GET /api/tasks/{code}/history` |
 | Changelog | `GET /api/projects/{project_id}/changelog?days=7` |
 | Activity | `GET /api/activity` |

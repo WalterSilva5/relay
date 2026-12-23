@@ -188,9 +188,19 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - O briefing também puxa o dia anterior (`today.sugestoes_do_dia_anterior`): itens abertos do plano de ontem, os "Para amanhã"/"Bloqueios" do fechamento de ontem (histórico em `day_closing_history.json`, `day_closing.get_review`) e bloqueios/pendências da daily de ontem no banco.
 
 
-- `relay/today.py` + `relay/api/ext_today.py`: briefing na primeira abertura do board do projeto no dia (sugestões do board/TODOs + perguntas). Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+HH:MM (`tags=para-hoje`, `notes=origem=<fonte>[;semhora=1]`) e `priority_num` sequencial na ordem do plano (`priorityNum` na API, empate editável); a visão `Para Hoje` é a dos TODOs que vencem hoje + atrasados; `GET /api/today/due`. Tabela antiga `today_items` é migrada para `todos` no `init_db` e esvaziada.
+- `relay/today.py` + `relay/api/ext_today.py`: briefing na primeira abertura do board do projeto no dia (sugestões do board/TODOs + perguntas). O **objetivo/meta do dia** é gerado uma vez por dia a partir dos 3 TODOs abertos mais prioritários e gravado em `<workspace>/day_goal.json` (`date`, `objetivo`, `generatedAt`, `hasOpen`); `GET /api/today/goal` devolve o arquivo enquanto for do dia (`cached: true`; `?refresh=true` regenera) e o frontend guarda cache do dia em `localStorage` (limpo ao trocar workspace), então o loading só aparece na primeira geração do dia.
+
+Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+HH:MM (`tags=para-hoje`, `notes=origem=<fonte>[;semhora=1]`) e `priority_num` sequencial na ordem do plano (`priorityNum` na API, empate editável); a visão `Para Hoje` é a dos TODOs que vencem hoje + atrasados; `GET /api/today/due`. Tabela antiga `today_items` é migrada para `todos` no `init_db` e esvaziada.
 - `relay/today_reminders.py`: thread que envia `notify-send` uma vez por TODO no horário (`todos.reminded_at`); o aviso no app é o `PendingTodosReminder` existente (Feito / Adiar 10min / Ver).
 - UI: diálogo `TodayBriefingDialog` no Board (primeira abertura do dia por projeto). A visão `Para Hoje` (adicionar, horário, concluir, trazer pendências) é a aba **Para Hoje** dentro de `/todos`; `/para-hoje` redireciona para `/todos?tab=hoje`.
+
+### Code Review assistido (aba em Reviews)
+
+- Backend: `relay/code_review.py` (Git somente leitura, branches, working tree com snapshot, diff unificado em hunks, detecção de riscos, revisão incremental/`session_delta`, serializers), `relay/code_review_ai.py` (revisão manual por arquivo com lentes, validação das linhas citadas, cache, perguntas/respostas, relatório consolidado, resumo curto, exportação) e `relay/api/ext_code_review.py`.
+- Modelos em `relay/db/models.py`: `CodeReviewSession`, `CodeReviewFile`, `CodeReviewComment`, `CodeReviewQuestion`; `Project.code_review_path` guarda a pasta destino dos `.md` (migração leve incluída).
+- Endpoints: `GET /api/projects/{id}/code-review/branches?repo_path=`, `GET/POST /api/projects/{id}/code-review/sessions`, `GET/DELETE/PATCH .../sessions/{sid}`, `POST .../sessions/{sid}/revision`, `GET .../files/{fid}/diff`, `POST .../files/{fid}/review`, `PATCH .../files/{fid}`, CRUD `.../comments` e `.../questions`, `POST .../report`, `GET .../export.md?save=0|1`, `POST .../attach`.
+- Sempre usa o provedor de IA do workspace ativo; IA só roda por clique manual (nunca ao abrir ou trocar arquivo). Sessões fixam SHAs (branch) ou snapshot dos patches (working tree), então revisões posteriores não alteram a sessão.
+- Frontend: aba **Code Review** em `/reviews?tab=code` (`pages/CodeReview.jsx` + `components/code-review/*`), com setup de repo/branches/working tree, riscos, lista de arquivos, diff com comentários em linha, parecer IA por arquivo (lentes + achados), opinião do revisor, perguntas, relatório editável/resumo curto e ações de exportar/salvar pasta/anexar. O Code Review antigo da Biblioteca redireciona para essa aba.
 
 ### Sincronização na rede (maestro entre computadores)
 

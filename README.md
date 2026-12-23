@@ -180,7 +180,8 @@ A aba **Roadmap** do board apresenta o projeto como **mapa mental/fluxograma SVG
 Uma tela única `/reviews` com abas:
 - **Semanais**: avaliação por pessoa no formato do vault (competências técnicas/comportamentais, comentário e evidências), com comparação entre semanas.
 - **Reviews de PR**: monta o documento de review a partir do diff do PR (base `merge-base`, conflito via `merge-tree`), com veredito e checagens (escopo do card, testes, paridade/contrato, multi-tenant, IDs longos); exporta `.md` e envia para o destino configurado. `/reviews-pr` redireciona para `/reviews?tab=pr`.
-- API: `/api/projects/{id}/pr-reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`) e `/api/projects/{id}/reviews` (+ `/export.md`, `/send`, `/reopen`).
+- **Code Review assistido**: compara duas branches locais ou o working tree (`merge-base` ou ponta a ponta), fixa os SHAs/snapshot, lista arquivos com status e `+/-`, exibe diff estruturado com comentários em linha, destaca riscos determinísticos (testes, migração/DDL, segredos, binários, lockfiles), permite revisão manual por arquivo com IA (lentes padrão/segurança/desempenho/testes/arquitetura, cache, validação das linhas citadas), opinião do revisor, perguntas/respostas sobre o diff, revisão incremental entre rodadas, vínculo com card/TODO, relatório consolidado editável com resumo curto para PR e exportação `.md` (download ou pasta configurada). Toda chamada de IA é manual e usa o provedor do workspace ativo. `relay/code_review.py`, `relay/code_review_ai.py` e `relay/api/ext_code_review.py`.
+- API: `/api/projects/{id}/pr-reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`), `/api/projects/{id}/reviews` (+ `/export.md`, `/send`, `/reopen`) e `/api/projects/{id}/code-review` (+ `/branches`, `/sessions`, `/sessions/{sid}`, `/revision`, `/files/{fid}/diff|review`, `/comments`, `/questions`, `/report`, `/export.md`, `/attach`).
 
 ### Assistente e Coach proativo
 Assistente de IA interno com provedor configurável por workspace (LM Studio, opencode, Claude Code CLI ou qualquer API compatível com OpenAI), construído com LangGraph e ferramentas internas. Lê o board, sugere prioridades, cria TODOs e comenta tarefas.
@@ -328,7 +329,7 @@ A API roda em `http://127.0.0.1:9777/api` sem autenticação. Endpoints principa
 | Rotina e fechamento | `GET/POST /api/day-closing`, `POST /api/day-closing/questions|review`, `GET/PUT /api/daily-routine` |
 | Sync LAN | `GET /api/sync/status|peers`, `PUT/DELETE /api/sync/password`, `POST /api/sync/pull|push` |
 | Estudos | `POST/GET /api/study/plans`, `PATCH/DELETE /api/study/plans/{id}` |
-| Reviews | `POST/GET /api/projects/{id}/reviews`, `POST/GET /api/projects/{id}/pr-reviews` |
+| Reviews | `POST/GET /api/projects/{id}/reviews`, `POST/GET /api/projects/{id}/pr-reviews`, `GET/POST /api/projects/{id}/code-review/sessions` (+ branches, revision, diff, review, comments, questions, report, export.md, attach) |
 | Histórico | `GET /api/tasks/{code}/history` |
 | Changelog | `GET /api/projects/{project_id}/changelog?days=7` |
 | Atividade | `GET /api/activity` |

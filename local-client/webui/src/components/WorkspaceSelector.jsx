@@ -30,8 +30,12 @@ export default function WorkspaceSelector() {
     setActive(id);
     try {
       await setActiveWorkspace(id);
-      // Recarrega a aplicação inteira para descartar todo estado em memória
-      // (listas, TODOs, métricas) e buscar somente os dados do workspace novo.
+      // Recarrega a aplicação inteira para descartar todo estado em memória e
+      // os caches do dia (TODOs/meta) do workspace anterior.
+      try {
+        localStorage.removeItem('relay.todaySnapshot');
+        localStorage.removeItem('relay.dayGoal');
+      } catch { /* sem storage */ }
       window.location.reload();
     } catch (err) {
       console.error('Failed to set active workspace', err);
@@ -63,6 +67,10 @@ export default function WorkspaceSelector() {
     try {
       const ws = await createWorkspace({ name: name.trim(), icon: (icon || '📁').trim() || '📁' });
       await setActiveWorkspace(ws.id);
+      try {
+        localStorage.removeItem('relay.todaySnapshot');
+        localStorage.removeItem('relay.dayGoal');
+      } catch { /* sem storage */ }
       window.location.reload();
     } catch (e) {
       Swal.fire({ icon: 'error', title: t('Erro'), text: e.response?.data?.detail || String(e.message || e) });
