@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiError } from '../api'
 import { t, tf } from '../i18n'
-import { Button, Dialog, Field, Textarea } from '../ui'
+import { Button, Field, Inspector, Textarea } from '../ui'
 
 // Edição dos detalhes livres de um TODO (contexto, critérios, links…).
 export default function TodoDetailsDialog({ open, onOpenChange, todo, onSave }) {
@@ -33,7 +33,7 @@ export default function TodoDetailsDialog({ open, onOpenChange, todo, onSave }) 
   const codigo = todo?.code || (todo ? `#${todo.id}` : '')
 
   return (
-    <Dialog
+    <Inspector
       open={open}
       onOpenChange={(v) => { if (!v && !salvando) onOpenChange?.(false) }}
       title={tf('Detalhes — {codigo}', { codigo })}
@@ -63,6 +63,6 @@ export default function TodoDetailsDialog({ open, onOpenChange, todo, onSave }) 
           {erro}
         </div>
       )}
-    </Dialog>
+    </Inspector>
   )
 }

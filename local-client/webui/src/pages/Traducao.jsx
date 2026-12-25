@@ -18,7 +18,7 @@ const LANGS = [
   ['ru', 'Russo'],
 ]
 
-export default function Traducao() {
+export default function Traducao({ embedded = false } = {}) {
   const [source, setSource] = useState('auto')
   const [target, setTarget] = useState('en')
   const [input, setInput] = useState('')
@@ -67,10 +67,12 @@ export default function Traducao() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Tradutor')}
-        description={t('Traduza texto entre idiomas (detecção automática da origem).')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Tradutor')}
+          description={t('Traduza texto entre idiomas (detecção automática da origem).')}
+        />
+      )}
 
       <Toolbar
         actions={(

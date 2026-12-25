@@ -17,7 +17,7 @@ import {
 // Radix Select não aceita item com valor vazio: "Todos" usa um sentinela.
 const TODAS = '__all__'
 
-export default function Skills() {
+export default function Skills({ embedded = false } = {}) {
   const [skills, setSkills] = useState([])
   const [categories, setCategories] = useState({})
   const [q, setQ] = useState('')
@@ -71,10 +71,12 @@ export default function Skills() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Skills')}
-        description={t('Skills são instruções que ensinam agentes de IA a interagir com o Relay.')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Skills')}
+          description={t('Skills são instruções que ensinam agentes de IA a interagir com o Relay.')}
+        />
+      )}
 
       <p className="text-sm text-fg-muted">
         {t('A instalação em .claude/skills/ é feita no app desktop (aba Skills). Aqui você visualiza, copia ou baixa o conteúdo.')}

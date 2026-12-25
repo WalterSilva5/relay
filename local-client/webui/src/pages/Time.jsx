@@ -21,7 +21,7 @@ const somarDias = (dataIso, dias) => {
 
 const VAZIO = { highlights: '', service: '', attention: '', nextStep: '' }
 
-export default function Time() {
+export default function Time({ embedded = false } = {}) {
   const [projeto, setProjeto] = useState(null)
   const [semana, setSemana] = useState(hoje())
   const [dados, setDados] = useState(null)
@@ -130,7 +130,7 @@ export default function Time() {
   if (!projeto && !erro) {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('Time')} description={t('Carregando projeto…')} />
+        {!embedded && <PageHeader title={t('Time')} description={t('Carregando projeto…')} />}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => <Skeleton key={i} h="h-24" />)}
         </div>
@@ -141,7 +141,7 @@ export default function Time() {
   if (!projeto) {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('Time')} />
+        {!embedded && <PageHeader title={t('Time')} />}
         {erro && (
           <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
             {erro}
@@ -150,7 +150,9 @@ export default function Time() {
         <Card padding="none">
           <EmptyState
             icon={<Icon name="users" size={20} />}
-            title={t('Escolha um projeto no menu lateral para acompanhar o time.')}
+            title={embedded
+              ? t('Escolha um projeto na barra superior para acompanhar o time.')
+              : t('Escolha um projeto no menu lateral para acompanhar o time.')}
           />
         </Card>
       </div>
@@ -164,42 +166,56 @@ export default function Time() {
     ['nextStep', t('Próximo passo')],
   ]
 
+  const navegacaoSemana = (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          iconOnly
+          aria-label={t('Semana anterior')}
+          title={t('Semana anterior')}
+          onClick={() => setSemana(somarDias(dados?.week?.start || semana, -7))}
+        >
+          <Icon name="chevronLeft" size={16} />
+        </Button>
+        <strong className="min-w-40 text-center text-md font-semibold text-fg">
+          {dados ? dados.week.label : '—'}
+        </strong>
+        <Button
+          variant="ghost"
+          iconOnly
+          aria-label={t('Semana seguinte')}
+          title={t('Semana seguinte')}
+          onClick={() => setSemana(somarDias(dados?.week?.start || semana, 7))}
+        >
+          <Icon name="chevronLeft" size={16} className="rotate-180" />
+        </Button>
+      </div>
+      <Button variant="ghost" size="sm" onClick={() => setSemana(hoje())}>
+        {t('Hoje')}
+      </Button>
+    </div>
+  )
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Time')}
-        description={`${projeto.key} · ${projeto.name} — ${t('report semanal por membro, a partir do board + suas anotações')}`}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                iconOnly
-                aria-label={t('Semana anterior')}
-                title={t('Semana anterior')}
-                onClick={() => setSemana(somarDias(dados?.week?.start || semana, -7))}
-              >
-                <Icon name="chevronLeft" size={16} />
-              </Button>
-              <strong className="min-w-40 text-center text-md font-semibold text-fg">
-                {dados ? dados.week.label : '—'}
-              </strong>
-              <Button
-                variant="ghost"
-                iconOnly
-                aria-label={t('Semana seguinte')}
-                title={t('Semana seguinte')}
-                onClick={() => setSemana(somarDias(dados?.week?.start || semana, 7))}
-              >
-                <Icon name="chevronLeft" size={16} className="rotate-180" />
-              </Button>
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => setSemana(hoje())}>
-              {t('Hoje')}
-            </Button>
+      {!embedded && (
+        <PageHeader
+          title={t('Time')}
+          description={`${projeto.key} · ${projeto.name} — ${t('report semanal por membro, a partir do board + suas anotações')}`}
+          actions={navegacaoSemana}
+        />
+      )}
+
+      {embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-fg">{projeto.key} · {projeto.name}</p>
+            <p className="text-xs text-fg-muted">{t('report semanal por membro, a partir do board + suas anotações')}</p>
           </div>
-        }
-      />
+          {navegacaoSemana}
+        </div>
+      )}
 
       {erro && (
         <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">

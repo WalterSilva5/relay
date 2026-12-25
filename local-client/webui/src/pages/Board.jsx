@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, useSearchParams, Link } from 'react-router-dom'
 import Swal from 'sweetalert2'
 import {
   getBoard,
@@ -40,6 +40,8 @@ import TodayBriefingDialog from '../components/TodayBriefingDialog.jsx'
 import RoadmapMindmap from '../components/RoadmapMindmap.jsx'
 import KanbanBoard from '../components/kanban/KanbanBoard.jsx'
 import SprintPlanning from './SprintPlanning.jsx'
+import Goals from './Goals.jsx'
+import { SPRINT_CHANGED_EVENT, getActiveSprintId, setActiveSprintId } from '../shell/context.js'
 import { t, tf } from '../i18n'
 import { typeLabel, PRIORITY_LABELS } from '../colors.js'
 import Icon from '../components/Icon.jsx'
@@ -159,8 +161,26 @@ function DailyAdvanceLines({ summary }) {
   )
 }
 
+const VIEWS = ['board', 'metrics', 'roadmap', 'daily', 'planning', 'goals']
+
+// Sprint persistida (seletor global da topbar): aceita 'all', 'backlog' ou id.
+function sprintPersistida(projectId) {
+  try {
+    const salvo = getActiveSprintId(projectId)
+    if (salvo == null || salvo === '') return null
+    const valor = String(salvo)
+    if (valor === 'all' || valor === 'backlog') return valor
+    return /^\d+$/.test(valor) ? valor : null
+  } catch {
+    return null
+  }
+}
+
 export default function Board() {
   const { projectId } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const taskParam = searchParams.get('task')
+  const viewParam = searchParams.get('view')
   const [board, setBoard] = useState(null)
   const [boardFull, setBoardFull] = useState(null) // projeto inteiro, sem filtro de sprint (escopo das métricas)
   const [error, setError] = useState('')
@@ -177,12 +197,41 @@ export default function Board() {
   const [dirSaving, setDirSaving] = useState(false)
 
   // Abas: board de fluxo | planejamento de sprints
-  const [view, setView] = useState('board') // 'board' | 'metrics' | 'daily' | 'planning'
+  const [view, setView] = useState(() => (VIEWS.includes(viewParam) ? viewParam : 'board'))
+
+  // Atualiza a query preservando os demais parâmetros (ex.: task, view).
+  const updateQuery = (patch) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      Object.entries(patch).forEach(([key, value]) => {
+        if (value == null || value === '') next.delete(key)
+        else next.set(key, String(value))
+      })
+      return next
+    }, { replace: true })
+  }
+
+  const changeView = (next) => {
+    setView(next)
+    updateQuery({ view: next && next !== 'board' ? next : null })
+  }
+
+  const openTask = (code) => {
+    if (!code) return
+    setOpenCode(code)
+    updateQuery({ task: code })
+  }
+
+  const closeTask = () => {
+    setOpenCode(null)
+    updateQuery({ task: null })
+  }
 
   // Sprints
   const [sprints, setSprints] = useState([])
-  const [sprintFilter, setSprintFilter] = useState('all') // 'all' | 'backlog' | <id>
+  const [sprintFilter, setSprintFilter] = useState(() => sprintPersistida(projectId) || 'all') // 'all' | 'backlog' | <id>
   const defaultedRef = useRef(false) // já aplicou o default (sprint ativa) para este projeto?
+  const prevProjectRef = useRef(projectId)
   const versaoAvisadaRef = useRef(false) // não repetir o aviso de versão na sessão
   const avisarSeDesatualizado = () => {
     if (versaoAvisadaRef.current) return
@@ -333,11 +382,22 @@ export default function Board() {
     getSprints(projectId)
       .then((sp) => {
         setSprints(sp)
-        // Ao abrir o projeto, o board mostra a sprint ativa por padrão.
+        // Ao abrir o projeto: usa a sprint persistida (global da topbar) quando
+        // válida; senão cai no default histórico de mostrar a sprint ativa.
         if (!defaultedRef.current) {
           defaultedRef.current = true
-          const active = sp.find((s) => s.status === 'ATIVA')
-          if (active) setSprintFilter(String(active.id))
+          const salvo = sprintPersistida(projectId)
+          let inicial = salvo
+          if (inicial && inicial !== 'all' && inicial !== 'backlog'
+            && !sp.some((s) => String(s.id) === inicial)) {
+            inicial = null
+          }
+          if (!inicial) {
+            const active = sp.find((s) => s.status === 'ATIVA')
+            inicial = active ? String(active.id) : 'all'
+          }
+          setSprintFilter((atual) => (atual === inicial ? atual : inicial))
+          try { setActiveSprintId(projectId, inicial) } catch { /* sem storage */ }
         }
       })
       .catch((e) => setError(apiError(e)))
@@ -358,10 +418,14 @@ export default function Board() {
       .catch(() => setLinks([]))
 
   useEffect(() => {
-    // Novo projeto: re-aplica o default (sprint ativa) e volta pra aba Board.
+    // Só em troca de projeto (não no mount): re-aplica o default da sprint
+    // (persistida ou ativa) e volta pra aba Board.
+    if (prevProjectRef.current === projectId) return
+    prevProjectRef.current = projectId
     defaultedRef.current = false
-    setSprintFilter('all')
+    setSprintFilter(sprintPersistida(projectId) || 'all')
     setView('board')
+    updateQuery({ view: null })
     setExpandedCols({})
     try {
       const raw = localStorage.getItem(`relay.metrics.depriorizados.${projectId}`)
@@ -369,7 +433,42 @@ export default function Board() {
     } catch {
       setExcludeDeprioritized(true)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
+
+  // Deep link `?task=CODE`: abre o card na montagem e acompanha mudanças
+  // externas da URL (voltar/avançar, links da paleta etc.).
+  useEffect(() => {
+    if (taskParam) setOpenCode((atual) => (atual === taskParam ? atual : taskParam))
+    else setOpenCode((atual) => (atual ? null : atual))
+  }, [taskParam])
+
+  // Deep link da aba `?view=...` (ex.: Goals dentro do projeto).
+  useEffect(() => {
+    if (viewParam && VIEWS.includes(viewParam)) {
+      setView((atual) => (atual === viewParam ? atual : viewParam))
+    } else if (!viewParam) {
+      setView((atual) => (atual === 'board' ? atual : 'board'))
+    }
+  }, [viewParam])
+
+  // Sprint global da topbar: reflete a escolha no filtro do board.
+  useEffect(() => {
+    const aoMudarSprint = (e) => {
+      const detail = e?.detail || {}
+      if (String(detail.projectId) !== String(projectId)) return
+      const proxima = String(detail.sprintId || 'all')
+      setSprintFilter((atual) => (atual === proxima ? atual : proxima))
+    }
+    window.addEventListener(SPRINT_CHANGED_EVENT, aoMudarSprint)
+    return () => window.removeEventListener(SPRINT_CHANGED_EVENT, aoMudarSprint)
+  }, [projectId])
+
+  const onChangeSprint = (valor) => {
+    const proxima = String(valor || 'all')
+    setSprintFilter(proxima)
+    try { setActiveSprintId(projectId, proxima) } catch { /* sem storage */ }
+  }
 
   useEffect(() => { setExpandedCols({}) }, [sprintFilter])
 
@@ -847,6 +946,7 @@ export default function Board() {
     { value: 'board', label: t('Board'), icon: <Icon name="board" size={16} /> },
     { value: 'metrics', label: t('Métricas'), icon: <Icon name="activity" size={16} /> },
     { value: 'roadmap', label: t('Roadmap'), icon: <Icon name="target" size={16} /> },
+    { value: 'goals', label: t('Goals'), icon: <Icon name="target" size={16} /> },
     { value: 'daily', label: `📝 ${t('Daily')}`, icon: <Icon name="clipboard" size={16} /> },
     { value: 'planning', label: t('Planejamento de Sprints'), icon: <Icon name="calendar" size={16} /> },
   ]
@@ -908,14 +1008,14 @@ export default function Board() {
         </div>
       )}
 
-      <Tabs tabs={tabs} value={view} onValueChange={setView} ariaLabel={t('Visões do projeto')}>
+      <Tabs tabs={tabs} value={view} onValueChange={changeView} ariaLabel={t('Visões do projeto')}>
         {view === 'board' && (
           <div className="space-y-4">
             <Toolbar
               actions={(
                 <>
                   {activeSprint && sprintFilter === 'all' && (
-                    <Button variant="ghost" size="sm" onClick={() => setSprintFilter(String(activeSprint.id))}>
+                    <Button variant="ghost" size="sm" onClick={() => onChangeSprint(String(activeSprint.id))}>
                       {tf('Ver sprint ativa: {name}', { name: activeSprint.name })}
                     </Button>
                   )}
@@ -930,7 +1030,7 @@ export default function Board() {
               <Select
                 size="sm"
                 value={sprintFilter}
-                onValueChange={setSprintFilter}
+                onValueChange={onChangeSprint}
                 options={sprintOptions}
                 className="w-64"
                 ariaLabel={t('Sprint:')}
@@ -1058,7 +1158,7 @@ export default function Board() {
                   ]}
                   rows={archived}
                   rowKey={(task) => task.id}
-                  onRowClick={(task) => setOpenCode(task.code)}
+                  onRowClick={(task) => openTask(task.code)}
                   empty={t('Nenhuma tarefa arquivada.')}
                 />
               </Card>
@@ -1074,7 +1174,7 @@ export default function Board() {
                 newTitles={newTitles}
                 onNewTitleChange={(colId, valor) => setNewTitles({ ...newTitles, [colId]: valor })}
                 onAddTask={addTask}
-                onOpen={(task) => setOpenCode(task.code)}
+                onOpen={(task) => openTask(task.code)}
                 onAdvance={(task) => advance(task, cols)}
                 onArchive={onArchive}
                 onAssignSprint={assignSprint}
@@ -1312,7 +1412,7 @@ export default function Board() {
                   <Button variant="ghost" size="sm" iconOnly title={t('Gerar novamente')} aria-label={t('Gerar novamente')} disabled={dailyAdvanceLoading} onClick={() => loadDailyAdvance(true)}>
                     ⟳
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setView('daily')}>{t('ver Doc do dia')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => changeView('daily')}>{t('ver Doc do dia')}</Button>
                 </span>
               </div>
 
@@ -1874,6 +1974,10 @@ export default function Board() {
           </div>
         )}
 
+        {view === 'goals' && (
+          <Goals key={String(projectId)} projectId={Number(projectId)} embedded />
+        )}
+
         {view === 'daily' && <ProjectDaily projectId={projectId} author={members[0]?.name || ''} />}
 
         {view === 'planning' && (
@@ -2001,7 +2105,7 @@ export default function Board() {
       {openCode && (
         <TaskDetail
           code={openCode}
-          onClose={() => setOpenCode(null)}
+          onClose={closeTask}
           onChanged={() => {
             load()
             loadSprints()

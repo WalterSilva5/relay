@@ -161,18 +161,34 @@ The agent should:
 
 ## Features
 
+### Interface and navigation (Today + 5 areas)
+
+The app opens on `/hoje`, a daily cockpit, instead of a menu screen. The shell has a short rail with five areas:
+- **Hoje** (`/hoje`): day goal, TODO metrics (done/open/overdue/total), focus with quick capture and complete/snooze, day agenda, reminders, recent meetings, code review pending items, and active project cards.
+- **Trabalho** (`/board`): active project board with Board, Metrics, Roadmap, **Goals**, Daily and Sprint Planning tabs. The active sprint is chosen in the topbar and stays in sync with the board. `/trabalho` redirects to `/board`; with no active project the screen asks you to select one instead of silently opening the first.
+- **Código** (`/reviews`): PR Reviews + Code Review. `/codigo` redirects to `/reviews`.
+- **Gestão** (`/gestao`): per-person Reviews + 1:1 + Time. `/time` redirects to `/gestao?tab=time`.
+- **Conhecimento** (`/conhecimento`): Base, Memory, Library, Studies, Skills, Guide, English and Translation in tabs; legacy routes (`/base`, `/memoria`, `/biblioteca`, `/estudos`, `/skills`, `/guia`, `/ingles`, `/traducao`) redirect to the matching tab.
+
+The **topbar** holds persistent context: Workspace, Project and Sprint (active project is remembered per workspace and switching does not force leaving the current screen), search/actions (`Ctrl K`), **Record/Meetings** button (blue outlined at rest, red/pulsing only while recording), notification center bell, and theme. On mobile, workspace/project/sprint sit in a compact row and a bottom bar exposes the 5 areas + quick TODO capture.
+
+- **Command palette** (`Ctrl K`, `/`, `N`): navigation, global search and quick actions — create TODO inline, open Meetings/Record and Close the day. Shortcuts `g` + `h/t/c/g/k` go to Today/Work/Code/Management/Knowledge; `R` opens Meetings.
+- **Notification center** replaces floating cards: aggregates TODOs due now (complete/snooze), scheduled reminders (dismiss), day closing (opens the dialog only on user action) and coach tip (fetched on demand when opened). The day-closing dialog no longer opens by itself.
+- **Lateral inspector**: board cards and TODO details open in a right-side panel while keeping board/list/filters/scroll behind; deep links `?task=CODE` and `?todo=CODE` reopen the panel and close clears the query. Card details keep comments, checklist, fields and dependencies; TODO details keep details/save/delete.
+- **Legacy reachable**: `/dashboard` (overview/metrics), `/todos`, `/calendario`, `/reunioes`, `/assistente`, `/projetos`, `/goals`, `/ferramentas`, `/configuracoes` remain available from Today links, palette and shortcuts.
+
 ### TODOs, For Today, and Daily Note (`/todos`)
 The old "My Day" screen was merged here; `/todos` is the workday cockpit with 3 tabs:
 - **TODOs**: sortable by **priority** (`priorityNum` integer ≥ 1; lower first; duplicates allowed) or **due** (date + time; undated last). Each TODO has a public **code** `RTD-XXXXXY` (random, shown on screen and accepted by the API for agent updates), free-form **details** (context, criteria, links), and separate **date** and **time** delivery fields colored by urgency (red ≤ 1 day, yellow ≤ 4 days, light blue > 4 days). Rows and cards are colored by priority (1 red, 2–3 yellow, 4+ light blue). Includes a filter to **hide items closed more than X days ago** (default 7), explicit Complete/Reopen, Details, and Delete buttons, and reminders for timed items.
 - **For Today**: TODOs due today + previous pending items, with time, priority, details, and reminders. The first board open of the day refreshes the remote board/PRs, pulls yesterday's leftovers (plan, day closing, daily entries), and builds the day plan as TODOs.
 - **Daily Note**: markdown note, daily report, and activity timeline (same `/api/daily/{date}` API).
-- Top of the screen: a simple **Day goal** sentence (top 3 priority TODOs in sequence) and quick metrics: **Done today**, **Open today**, **Overdue**, **Today's total**. TODO counts in the sidebar and Topbar refresh immediately on every change.
+- Top of the screen: a simple **Day goal** sentence (top 3 priority TODOs in sequence) and quick metrics: **Done today**, **Open today**, **Overdue**, **Today's total**. The pending counter appears on the rail's **Hoje** item and notification center bell, refreshing immediately on every change.
 
 ### Dashboard
-Tabs **Overview** and **Workspace metrics** (`/dashboard`; `/metrics` redirects to the metrics tab). Overview has task KPIs, AI standup digest, bullet-list generator, yesterday's reports, AI usage, recent activity, and projects. Workspace metrics include weekly throughput, breakdowns by type/priority, and per-project table. Data from `/api/projects/metrics`, `/api/activity`, `/api/projects`, and `/api/ai/usage`.
+Tabs **Overview** and **Workspace metrics** (`/dashboard`; `/metrics` redirects to the metrics tab), reachable as a secondary view from Today and the palette. Overview has task KPIs, AI standup digest, bullet-list generator, yesterday's reports, AI usage, recent activity, and projects. Workspace metrics include weekly throughput, breakdowns by type/priority, and per-project table. Data from `/api/projects/metrics`, `/api/activity`, `/api/projects`, and `/api/ai/usage`.
 
 ### Kanban Board and Roadmap
-Customizable columns, filters by priority/epic/tag/origin/assignee, sprint selector, WIP limits, quick-add, and a **Move →** button. Large columns show a batch of cards and load the rest with "Show more". Clicking a card opens its detail. The **Roadmap** tab draws the project as an **SVG mind map/flowchart** (project → Modules → Phases/sprints → Milestones → Next) with progress, colored statuses, zoom, and tooltips, using the same metric filters (`exclude`, `excludeDeprioritized`).
+Customizable columns, filters by priority/epic/tag/origin/assignee, sprint selector synced with the topbar, WIP limits, quick-add, and a **Move →** button. Large columns show a batch of cards and load the rest with "Show more". Clicking a card opens its detail in the **lateral inspector** (description, checklist, comments, dependencies) without losing the board; the card is deep-linkable via `?task=CODE`. The **Goals** tab lets you create/track project goals inside the board. The **Roadmap** tab draws the project as an **SVG mind map/flowchart** (project → Modules → Phases/sprints → Milestones → Next) with progress, colored statuses, zoom, and tooltips, using the same metric filters (`exclude`, `excludeDeprioritized`). Board tabs accept `?view=board|metrics|roadmap|goals|daily|planning`.
 
 ### Code Reviews
 `/reviews` gathers technical reviews in two tabs:
@@ -181,19 +197,20 @@ Customizable columns, filters by priority/epic/tag/origin/assignee, sprint selec
 - API: `/api/projects/{id}/pr-reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`), `/api/projects/{id}/reviews` (+ `/export.md`, `/send`, `/reopen`), and `/api/projects/{id}/code-review` (+ `/branches`, `/sessions`, `/sessions/{sid}`, `/revision`, `/files/{fid}/diff|review`, `/comments`, `/questions`, `/report`, `/export.md`, `/attach`).
 
 ### People Management
-`/gestao` unifies team follow-up in two tabs:
+`/gestao` unifies team follow-up in three tabs:
 - **Reviews**: weekly per-person assessment in the vault format (technical/behavioural competencies, comment, evidence), with week-over-week comparison. `/reviews?tab=semanais` redirects here.
 - **1:1**: people, meetings, phase checklists, notes/transcript, documents and AI plans/analyses. `/um-a-um` redirects to `/gestao?tab=1a1`.
-- API: `/api/people`, `/api/people/{id}/one-on-ones` (+ docs, plan, analyse) and `/api/projects/{id}/reviews`.
+- **Time**: weekly per-member report from the board + notes, week navigation and export. `/time` redirects to `/gestao?tab=time`.
+- API: `/api/people`, `/api/people/{id}/one-on-ones` (+ docs, plan, analyse), `/api/projects/{id}/reviews` and `/api/projects/{id}/team-weekly`.
 
 ### Assistant and Proactive Coach
 Internal AI assistant with per-workspace provider configuration (LM Studio, opencode, Claude Code CLI, or any OpenAI-compatible API), built with LangGraph. Reads the board, suggests priorities, creates TODOs, and comments on tasks.
 
-**Proactive coach:** short tips in a notification card with its own visual style. The context only considers the **active flow** (Doing/Dev Review/Dev Box/In Test/Rework), **today's TODOs**, and overdue items; backlog/refinement/ready and already-tested/verified items are future work and are not treated as stuck, avoiding generic WIP-cleanup tips. Configurable under Settings → Proactive coach; `GET /api/coach/tip`.
+**Proactive coach:** short tips shown on demand in the **Notification center** (no floating cards covering the screen). The context only considers the **active flow** (Doing/Dev Review/Dev Box/In Test/Rework), **today's TODOs**, and overdue items; backlog/refinement/ready and already-tested/verified items are future work and are not treated as stuck, avoiding generic WIP-cleanup tips. Configurable under Settings → Proactive coach; `GET /api/coach/tip`.
 
 ### Scheduled Reminders and Day Closing
-- **Scheduled reminders** (Settings → Scheduled reminders): defaults **09:00** (plan the day), **12:00** (lunch break + log the morning), and **17:00** (start end-of-day wrap-up + plan tomorrow), editable per workspace. Each is valid for 2 hours after its time and fires a system notification + in-app card with a TODO summary (open, overdue, next item).
-- **Day closing**: after 18:00, reminder every 10 minutes until confirmed; 3-step guided reflection (paste daily doc → questions → summary) with per-day history feeding the next day's briefing.
+- **Scheduled reminders** (Settings → Scheduled reminders): defaults **09:00** (plan the day), **12:00** (lunch break + log the morning), and **17:00** (start end-of-day wrap-up + plan tomorrow), editable per workspace. Each is valid for 2 hours after its time and fires a system notification + item in the notification center/Today with a TODO summary (open, overdue, next item).
+- **Day closing**: after 18:00, Today shows a banner and the notification center an item to open the dialog (it no longer auto-opens); 3-step guided reflection (paste daily doc → questions → summary) with per-day history feeding the next day's briefing.
 - API: `GET/PUT /api/settings/reminders`, `GET /api/reminders/due`, `POST /api/reminders/{id}/dismiss`, `GET /api/day-closing`, `POST /api/day-closing/questions|review`.
 
 ### LAN Sync (maestro between computers)
@@ -258,9 +275,10 @@ Application usage guide with 12 sections, including explanations of each screen,
 
 ### General features
 - Dark/light/system/auto theme with a Topbar toggle
-- Floating notifications with their own surface (agent tip, TODOs due now, scheduled reminders) and aligned actions
-- Record in 1 click from Meetings fixed at the top of the sidebar: blue outlined at rest, red and pulsing while recording
-- Global search (Ctrl+K) and command palette
+- Notification center bell (TODOs due now, reminders, day closing and coach tip), without floating overlays covering content
+- Record/Meetings highlighted in the topbar and rail: blue outlined at rest, red and pulsing while recording live
+- Command/action palette (`Ctrl K`, `/`, `N`, `g`+area shortcuts) and mobile bottom navigation
+- Lateral inspector with deep links (`?task=`, `?todo=`) preserving list/board context
 - Isolated workspaces with separate databases; backup (with copy/restore)
 - Obsidian vault sync per workspace and LAN maestro sync between computers
 - Daily note, guided day closing, and scheduled report/PDF routine
@@ -379,16 +397,18 @@ The API runs at `http://127.0.0.1:9777/api` without authentication. Main endpoin
 
 ## Screenshots
 
-Real app screenshots (shell + web UI), 1440×900, **Polymarket Desk theme (dark navy + green)**, **Exemplo** workspace (fictional **Portal do Cliente** project, 26 tasks and demo TODOs — **no GAV workspace data**), captured on **22/12/2026**:
+Real app screenshots (shell + web UI), 1440×900, **Polymarket Desk theme (dark navy + green)**, **Exemplo** workspace (fictional **Portal do Cliente** project, 26 tasks and demo TODOs — **no GAV workspace data**), captured on **25/12/2026**:
 
-![Dashboard](docs/prints/dashboard.png?v=20261222)
-![Board kanban](docs/prints/board.png?v=20261222)
-![Roadmap mind map](docs/prints/roadmap.png?v=20261222)
-![TODOs](docs/prints/todos.png?v=20261222)
-![For Today](docs/prints/para-hoje.png?v=20261222)
-![Workspace metrics](docs/prints/metricas.png?v=20261222)
-![PR Reviews](docs/prints/reviews-pr.png?v=20261222)
-![Meetings](docs/prints/reunioes.png?v=20261222)
+![Today](docs/prints/hoje.png?v=20261225)
+![Dashboard](docs/prints/dashboard.png?v=20261225)
+![Board kanban](docs/prints/board.png?v=20261225)
+![Roadmap mind map](docs/prints/roadmap.png?v=20261225)
+![TODOs](docs/prints/todos.png?v=20261225)
+![For Today](docs/prints/para-hoje.png?v=20261225)
+![Workspace metrics](docs/prints/metricas.png?v=20261225)
+![PR Reviews](docs/prints/reviews-pr.png?v=20261225)
+![Meetings](docs/prints/reunioes.png?v=20261225)
+![Management](docs/prints/gestao.png?v=20261225)
 
 Legacy Qt GUI screenshots remain in `local-client/docs/screenshots/`
 

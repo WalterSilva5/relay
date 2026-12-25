@@ -42,7 +42,7 @@ const TODOS = '__all__'
 
 const EMPTY = { title: '', kind: 'fact', summary: '', tags: '', importance: 0.5, content: '' }
 
-export default function Memoria() {
+export default function Memoria({ embedded = false } = {}) {
   const [entries, setEntries] = useState([])
   const [stats, setStats] = useState(null)
   const [q, setQ] = useState('')
@@ -187,10 +187,12 @@ export default function Memoria() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Memória agentic')}
-        description={t('Fatos, decisões e contexto do workspace com busca semântica para agentes e IA.')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Memória agentic')}
+          description={t('Fatos, decisões e contexto do workspace com busca semântica para agentes e IA.')}
+        />
+      )}
 
       {stats && (
         <div className="flex flex-wrap items-center gap-2">

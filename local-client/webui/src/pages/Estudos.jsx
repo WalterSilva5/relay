@@ -44,7 +44,7 @@ const STATUS_LABELS = {
 const categoryLabel = (c) => t(CATEGORY_LABELS[c] || c)
 const statusLabel = (s) => t(STATUS_LABELS[s] || s)
 
-export default function Estudos() {
+export default function Estudos({ embedded = false } = {}) {
   const [plans, setPlans] = useState([])
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState(CATEGORIES[0])
@@ -359,10 +359,12 @@ export default function Estudos() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Estudos')}
-        description={t('Planos de estudo e acompanhamento de tópicos.')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Estudos')}
+          description={t('Planos de estudo e acompanhamento de tópicos.')}
+        />
+      )}
 
       {error && (
         <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">

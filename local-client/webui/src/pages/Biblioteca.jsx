@@ -840,7 +840,7 @@ function TimeTab() {
   )
 }
 
-export default function Biblioteca() {
+export default function Biblioteca({ embedded = false } = {}) {
   const [tab, setTab] = useState('snippets')
   const tabs = [
     { value: 'snippets', label: t('Snippets & Prompts'), content: <SnippetsTab /> },
@@ -854,10 +854,12 @@ export default function Biblioteca() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Biblioteca')}
-        description={t('Snippets, prompts, comandos e importação de TODO/FIXME')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Biblioteca')}
+          description={t('Snippets, prompts, comandos e importação de TODO/FIXME')}
+        />
+      )}
 
       <Tabs tabs={tabs} value={tab} onValueChange={setTab} ariaLabel={t('Biblioteca')} />
     </div>

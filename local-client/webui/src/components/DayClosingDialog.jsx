@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { apiError, askDayClosingQuestions, closeDay, getDayClosing, summarizeDayClosing } from '../api'
 import { t, tf } from '../i18n'
 import { Button, Dialog, Textarea, useToast } from '../ui'
 
 // Fechamento do dia em 3 passos: colar o doc → responder às perguntas
 // (autocrítica, melhorias, amanhã, bloqueios) → síntese + encerrar.
-// Cancelar só adia por 10 minutos; encerrar para os lembretes.
-const CHAVE_ULTIMO = 'relay.dayclosing.last'
-const INTERVALO_MS = 10 * 60 * 1000
+// Abre apenas por evento (sino de notificações / paleta), nunca sozinho.
 const HORA_PADRAO = 18
 
 const PASSOS = ['doc', 'perguntas', 'sintese']
@@ -24,57 +22,40 @@ export default function DayClosingDialog() {
   const [trabalhando, setTrabalhando] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [erroLocal, setErroLocal] = useState('')
-  const abertoRef = useRef(false)
   const toast = useToast()
 
   useEffect(() => {
-    abertoRef.current = aberto
-  }, [aberto])
-
-  useEffect(() => {
     let vivo = true
-    const verificar = async () => {
-      const agora = new Date()
-      if (agora.getHours() < HORA_PADRAO) return
-      if (abertoRef.current) return
-      let ultimo = 0
-      try {
-        ultimo = Number(sessionStorage.getItem(CHAVE_ULTIMO) || 0)
-      } catch {
-        /* sem storage */
-      }
-      if (ultimo && Date.now() - ultimo < INTERVALO_MS) return
+    const abrirPorEvento = async () => {
       try {
         const st = await getDayClosing()
-        if (!vivo || st.closed) return
-        if (new Date().getHours() < (st.startHour ?? HORA_PADRAO)) return
-        try {
-          sessionStorage.setItem(CHAVE_ULTIMO, String(Date.now()))
-        } catch {
-          /* sem storage */
+        if (!vivo) return
+        if (st?.closed) {
+          toast?.({ title: t('O dia já foi encerrado.'), tone: 'neutral' })
+          return
         }
         setEstado(st)
         setPasso('doc')
         setErroLocal('')
         setAberto(true)
-      } catch {
-        /* API indisponível: tenta no próximo ciclo */
+      } catch (e) {
+        if (vivo) {
+          toast?.({
+            title: t('Não foi possível abrir o encerramento do dia.'),
+            description: apiError(e),
+            tone: 'danger',
+          })
+        }
       }
     }
-    verificar()
-    const timer = setInterval(verificar, 30000)
+    window.addEventListener('relay:open-day-closing', abrirPorEvento)
     return () => {
       vivo = false
-      clearInterval(timer)
+      window.removeEventListener('relay:open-day-closing', abrirPorEvento)
     }
-  }, [])
+  }, [toast])
 
   const adiar = () => {
-    try {
-      sessionStorage.setItem(CHAVE_ULTIMO, String(Date.now()))
-    } catch {
-      /* sem storage */
-    }
     setAberto(false)
   }
 
@@ -236,7 +217,7 @@ export default function DayClosingDialog() {
         )}
 
         <p className="text-xs text-fg-muted">
-          {t('Os lembretes voltam a cada 10 minutos enquanto o dia não for encerrado.')}
+          {t('Você pode encerrar o dia depois pelo sino de notificações.')}
         </p>
       </div>
     </Dialog>

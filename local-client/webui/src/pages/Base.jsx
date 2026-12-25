@@ -9,7 +9,7 @@ import {
 
 const EMPTY = { title: '', body: '' }
 
-export default function Base() {
+export default function Base({ embedded = false } = {}) {
   const [notes, setNotes] = useState([])
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(null) // id em edição
@@ -77,10 +77,12 @@ export default function Base() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Base de conhecimento')}
-        description={t('Notas com backlinks [[título]] e perguntas respondidas pela IA sobre as suas notas.')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Base de conhecimento')}
+          description={t('Notas com backlinks [[título]] e perguntas respondidas pela IA sobre as suas notas.')}
+        />
+      )}
 
       {error && (
         <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">

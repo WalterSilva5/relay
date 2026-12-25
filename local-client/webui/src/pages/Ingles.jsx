@@ -14,7 +14,7 @@ const LEVELS = [
   ['FREE', 'Livre'],
 ]
 
-export default function Ingles() {
+export default function Ingles({ embedded = false } = {}) {
   const [level, setLevel] = useState('INTERMEDIATE')
   const [topic, setTopic] = useState('')
   const [history, setHistory] = useState([])
@@ -131,10 +131,12 @@ export default function Ingles() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Praticar Inglês')}
-        description={t('Converse em inglês com a IA no seu nível. Fale ou escreva e receba correções e vocabulário.')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Praticar Inglês')}
+          description={t('Converse em inglês com a IA no seu nível. Fale ou escreva e receba correções e vocabulário.')}
+        />
+      )}
 
       <Toolbar actions={<Button onClick={start} loading={busy}>{t('Iniciar conversa')}</Button>}>
         <Field label={t('Nível:')} className="w-40">

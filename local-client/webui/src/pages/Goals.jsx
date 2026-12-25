@@ -30,9 +30,11 @@ function daysLabel(days) {
   return tf('Faltam {n}d', { n: days })
 }
 
-export default function Goals() {
+export default function Goals({ projectId: fixedProjectId = null, embedded = false } = {}) {
   const [projects, setProjects] = useState([])
-  const [projectId, setProjectId] = useState('')
+  const [projectId, setProjectId] = useState(() => (
+    fixedProjectId != null ? String(fixedProjectId) : ''
+  ))
   const [goals, setGoals] = useState([])
   const [epics, setEpics] = useState([])
   const [sprints, setSprints] = useState([])
@@ -46,13 +48,19 @@ export default function Goals() {
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
+    // Embutido no Board (projectId fixo): usa o projeto da rota e não busca a
+    // lista nem seleciona o primeiro projeto.
+    if (fixedProjectId != null) {
+      setProjectId(String(fixedProjectId))
+      return
+    }
     getProjects()
       .then((ps) => {
         setProjects(ps)
         if (ps.length > 0) setProjectId((cur) => cur || String(ps[0].id))
       })
       .catch((e) => setError(String(e.message || e)))
-  }, [])
+  }, [fixedProjectId])
 
   const load = () => {
     if (!projectId) return
@@ -120,10 +128,12 @@ export default function Goals() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Goals')}
-        description={t('Objetivos com progresso e contagem regressiva.')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Goals')}
+          description={t('Objetivos com progresso e contagem regressiva.')}
+        />
+      )}
 
       {error && (
         <div role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -133,14 +143,16 @@ export default function Goals() {
 
       <Card>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Field label={t('Projeto')}>
-            <Select
-              value={projectId}
-              onValueChange={setProjectId}
-              options={projectOptions}
-              placeholder={t('Projeto')}
-            />
-          </Field>
+          {fixedProjectId == null && (
+            <Field label={t('Projeto')}>
+              <Select
+                value={projectId}
+                onValueChange={setProjectId}
+                options={projectOptions}
+                placeholder={t('Projeto')}
+              />
+            </Field>
+          )}
           <Field label={t('Nome do goal')} className="sm:col-span-2 xl:col-span-2">
             <Input
               placeholder={t('Nome do goal (ex.: entregar onda-1)')}

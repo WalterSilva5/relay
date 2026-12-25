@@ -9,6 +9,11 @@ const SECTIONS = [
     body: 'Agentes de IA são auxiliares dos desenvolvedores. Ajudam a acelerar o trabalho repetitivo, documentar progresso e preparar código para revisão humana.\n\nO que agentes fazem:\n- Auxiliam na implementação de tarefas\n- Documentam progresso com comentários estruturados\n- Criam code reviews detalhados\n- Criam tarefas de revisão para o desenvolvedor validar\n- Geram relatórios e resumos do dia\n\nO que agentes NUNCA fazem:\n- Commits ou pushs (responsabilidade exclusiva do dev)\n- Tocar em tarefas marcadas como "Requer desenvolvedor"\n- Tomar decisões de arquitetura sem consultar o dev',
   },
   {
+    icon: 'dashboard',
+    title: 'Interface: Hoje e as 5 áreas',
+    body: 'O Relay abre em Hoje, o cockpit do dia. O rail lateral tem 5 áreas: Hoje, Trabalho (board, roadmap, métricas, goals e planejamento), Código (reviews de PR e code review), Gestão (reviews por pessoa, 1:1 e time) e Conhecimento (base, memória, biblioteca, estudos, skills, guia, inglês e tradução).\n\nA topbar mantém workspace, projeto e sprint sempre visíveis. Ctrl+K abre a paleta de busca e ações; N cria um TODO rapidamente; o sino concentra notificações, lembretes e fechamento do dia. Cards e TODOs abrem num inspetor lateral sem perder a lista/board atrás.',
+  },
+  {
     icon: '1',
     title: 'Crie um projeto',
     body: 'Acesse a aba Projetos e crie um novo projeto com nome e chave (ex: MEU-PROJ). O board será criado automaticamente com as colunas: Backlog, A fazer, Fazendo, Revisão e Concluído.',
@@ -46,7 +51,7 @@ const SECTIONS = [
   {
     icon: '8',
     title: 'TODOs e Nota do dia',
-    body: 'A tela de TODOs reúne as pendências e a nota do dia:\n- Lista de pendências com prioridade, recorrência e agendamento\n- Nota do dia em markdown\n- Geração de relatório do dia com resumo de atividades\n- Timeline de atividade do dia',
+    body: 'O Hoje reúne o objetivo do dia, métricas, foco/captura rápida, agenda, lembretes, reuniões, código e cards em andamento. A tela /todos tem as pendências completas e a nota do dia:\n- Lista de TODOs com prioridade, recorrência, agendamento, detalhes e lembretes\n- Detalhes do TODO em painel lateral (link direto ?todo=CODIGO)\n- Nota do dia em markdown\n- Geração de relatório do dia e timeline de atividade',
   },
   {
     icon: '9',
@@ -65,18 +70,20 @@ const SECTIONS = [
   },
   {
     icon: '?',
-    title: 'Atalhos da versão web',
-    body: '- F9 — Mostrar/ocultar menu lateral\n- Ctrl+Enter — Salvar registro na Daily do projeto',
+    title: 'Atalhos',
+    body: '- Ctrl+K ou / — Buscar e executar ações\n- N — Novo TODO (captura rápida)\n- R — Abrir Reuniões/Gravar\n- G depois H/T/C/G/K — Hoje, Trabalho, Código, Gestão, Conhecimento\n- Esc — Fechar inspetor, diálogo ou paleta\n- Ctrl+Enter — Salvar registro na Daily do projeto',
   },
 ]
 
-export default function Guia() {
+export default function Guia({ embedded = false } = {}) {
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('Como usar o Relay')}
-        description={t('Gerencie tarefas com um board kanban e use agentes de IA como auxiliares dos desenvolvedores — eles ajudam a implementar, documentar e preparar código para revisão humana via API REST.')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('Como usar o Relay')}
+          description={t('Gerencie tarefas com um board kanban e use agentes de IA como auxiliares dos desenvolvedores — eles ajudam a implementar, documentar e preparar código para revisão humana via API REST.')}
+        />
+      )}
 
       <div className="space-y-3">
         {SECTIONS.map((s) => {

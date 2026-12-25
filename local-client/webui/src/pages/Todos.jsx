@@ -266,8 +266,9 @@ function resumoDoDia(hoje) {
 }
 
 export default function Todos() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const tabInicial = searchParams.get('tab')
+  const todoParam = searchParams.get('todo')
   const [tab, setTab] = useState(TABS.includes(tabInicial) ? tabInicial : 'todos')
   const [todos, setTodos] = useState([])
   const [hoje, setHoje] = useState(() => lerCacheDodia(CACHE_TODAY_KEY))
@@ -317,6 +318,38 @@ export default function Todos() {
     window.addEventListener(TODOS_REFRESH_EVENT, aoAtualizar)
     return () => window.removeEventListener(TODOS_REFRESH_EVENT, aoAtualizar)
   }, [])
+
+  // Atualiza a query preservando os demais parâmetros (ex.: `tab`).
+  const setTodoParam = (valor) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (valor == null || valor === '') next.delete('todo')
+      else next.set('todo', String(valor))
+      return next
+    }, { replace: true })
+  }
+
+  const abrirDetalhes = (td) => {
+    if (!td) return
+    setDetalhesTodo(td)
+    setTodoParam(td.code || td.id)
+  }
+
+  const fecharDetalhes = () => {
+    setDetalhesTodo(null)
+    setTodoParam(null)
+  }
+
+  // Deep link `?todo=CODE|ID`: abre o painel quando a lista termina de carregar
+  // (ou quando a URL muda externamente). O match evita reabrir após fechar.
+  useEffect(() => {
+    if (!todoParam || !todos.length) return
+    const achado = todos.find(
+      (td) => String(td.code ?? '') === todoParam || String(td.id) === todoParam,
+    )
+    if (!achado) return
+    setDetalhesTodo((atual) => (atual && String(atual.id) === String(achado.id) ? atual : achado))
+  }, [todoParam, todos])
 
   useEffect(() => {
     try {
@@ -570,7 +603,7 @@ export default function Todos() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => setDetalhesTodo(td)}
+            onClick={() => abrirDetalhes(td)}
             title={t('Detalhes')}
           >
             <Icon name="edit" size={13} />
@@ -797,7 +830,7 @@ export default function Todos() {
 
       <TodoDetailsDialog
         open={Boolean(detalhesTodo)}
-        onOpenChange={(v) => { if (!v) setDetalhesTodo(null) }}
+        onOpenChange={(v) => { if (!v) fecharDetalhes() }}
         todo={detalhesTodo}
         onSave={salvarDetalhes}
       />

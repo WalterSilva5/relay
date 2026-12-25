@@ -14,7 +14,7 @@ import { apiError } from '../api'
 import { t, tf } from '../i18n'
 import Icon from './Icon.jsx'
 import {
-  Avatar, Button, Card, Checkbox, Dialog, Field, Input, SectionTitle, Select, Skeleton, Textarea,
+  Avatar, Button, Card, Checkbox, Field, Input, Inspector, SectionTitle, Select, Skeleton, Textarea,
 } from '../ui'
 
 const TYPES = ['FEATURE', 'BUG', 'TECH_DEBT', 'IMPROVEMENT', 'CHORE']
@@ -87,7 +87,7 @@ export default function TaskDetail({ code, onClose, onChanged }) {
 
   if (!task) {
     return (
-      <Dialog
+      <Inspector
         open
         onOpenChange={(open) => { if (!open) onClose() }}
         title={error ? t('Erro') : t('Carregando...')}
@@ -102,12 +102,12 @@ export default function TaskDetail({ code, onClose, onChanged }) {
             <Skeleton w="w-2/3" h="h-4" />
           </div>
         )}
-      </Dialog>
+      </Inspector>
     )
   }
 
   return (
-    <Dialog
+    <Inspector
       open
       onOpenChange={(open) => { if (!open) onClose() }}
       title={task.title}
@@ -287,6 +287,6 @@ export default function TaskDetail({ code, onClose, onChanged }) {
           </div>
         </div>
       </div>
-    </Dialog>
+    </Inspector>
   )
 }

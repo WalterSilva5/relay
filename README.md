@@ -161,20 +161,36 @@ O agente deve:
 
 ## Funcionalidades
 
+### Interface e navegação (Hoje + 5 áreas)
+
+O app abre em `/hoje`, um cockpit diário, em vez de uma tela de menu. O shell tem um rail curto com cinco áreas:
+- **Hoje** (`/hoje`): objetivo do dia, métricas de TODOs (fechados/abertos/atrasados/total), foco com captura rápida e conclusão/adiamento, agenda do dia, lembretes, reuniões recentes, pendências de código e cards em andamento do projeto ativo.
+- **Trabalho** (`/board`): board do projeto ativo com abas Board, Métricas, Roadmap, **Goals**, Daily e Planejamento de Sprints. O sprint ativo é escolhido na topbar e sincronizado com o board. `/trabalho` redireciona para `/board`; sem projeto ativo a tela orienta selecionar um projeto em vez de abrir o primeiro silenciosamente.
+- **Código** (`/reviews`): Reviews de PR + Code Review. `/codigo` redireciona para `/reviews`.
+- **Gestão** (`/gestao`): Reviews por pessoa + 1:1 + Time. `/time` redireciona para `/gestao?tab=time`.
+- **Conhecimento** (`/conhecimento`): Base, Memória, Biblioteca, Estudos, Skills, Guia, Inglês e Tradução em abas; as rotas antigas (`/base`, `/memoria`, `/biblioteca`, `/estudos`, `/skills`, `/guia`, `/ingles`, `/traducao`) redirecionam para a aba correspondente.
+
+A **topbar** carrega o contexto persistente: Workspace, Projeto e Sprint (o projeto ativo é lembrado por workspace e a troca não força sair da tela atual), busca/ações (`Ctrl K`), botão **Gravar/Reuniões** (azul contornado em repouso, vermelho/pulsando só durante gravação), sino da **Central de notificações** e tema. No mobile, workspace/projeto/sprint ficam numa linha compacta e há barra inferior com as 5 áreas + captura rápida de TODO.
+
+- **Paleta de comandos** (`Ctrl K`, `/`, `N`): navegação, busca global e ações rápidas — criar TODO inline, abrir Reuniões/Gravar e Encerrar o dia. Atalhos `g` + `h/t/c/g/k` vão para Hoje/Trabalho/Código/Gestão/Conhecimento; `R` abre Reuniões.
+- **Central de notificações** substitui os cards flutuantes: agrega TODOs para agora (concluir/adiar), lembretes por horário (dispensar), fechamento do dia (abre o diálogo só por ação do usuário) e dica do coach (buscada sob demanda ao abrir o painel). O modal de fechamento do dia não abre mais sozinho.
+- **Inspector lateral**: cards do board e detalhes de TODO abrem num painel à direita mantendo board/lista/filtros/scroll atrás; hrefs profundos `?task=CODE` e `?todo=CODIGO` reabrem o painel e fecham limpando a query. O detalhe de card continua com comentários, checklist, campos e dependências; o de TODO mantém detalhes/salvar/excluir.
+- **Legado acessível**: `/dashboard` (visão geral/métricas), `/todos`, `/calendario`, `/reunioes`, `/assistente`, `/projetos`, `/goals`, `/ferramentas`, `/configuracoes` continuam funcionando por links do Hoje, paleta e atalhos.
+
 ### TODOs, Para Hoje e Nota do dia (`/todos`)
 A antiga tela "Meu Dia" foi integrada aqui; `/todos` é a central do dia de trabalho, com 3 abas:
 - **TODOs**: lista ordenável por **prioridade** (`priorityNum` inteiro ≥ 1; menor vem primeiro; o mesmo número pode repetir em vários itens) ou por **entrega** (data + hora; sem data fica no fim). Cada TODO tem **código público** `RTD-XXXXXY` (aleatório, exibido na tela e aceito pela API para ajuste por agentes), **detalhes livres** (contexto, critérios, links) e campos separados de **data** e **hora** de entrega, coloridos pela proximidade do prazo (vermelho ≤ 1 dia, amarelo ≤ 4 dias, azul claro > 4 dias). Linhas e cards são coloridos pela prioridade (1 vermelho, 2–3 amarelo, 4+ azul claro). Inclui filtro para **ocultar fechados há mais de X dias** (padrão 7), botões explícitos de Concluir/Reabrir, Detalhes e Excluir, e lembretes para itens com horário já vencido.
 - **Para Hoje**: visão dos TODOs que vencem hoje + pendências anteriores, com horário, prioridade, detalhes e lembretes. O briefing de abertura do dia (ao abrir o board do projeto pela primeira vez no dia) atualiza o board remoto/O PRs, puxa pendências de ontem (plano, fechamento e daily) e monta o plano criando TODOs. Itens com horário disparam lembrete.
 - **Nota do dia**: nota em markdown, relatório do dia e atividade do dia (a API `/api/daily/{date}` continua a mesma).
-- No topo, um card de **Objetivo do dia** em texto simples (3 TODOs mais prioritários em sequência) e métricas rápidas: **Fechados hoje**, **Em aberto hoje**, **Atrasados** e **Total de hoje**. O contador de TODOs aparece na sidebar e no Topbar, atualizando na hora a cada alteração.
+- No topo, um card de **Objetivo do dia** em texto simples (3 TODOs mais prioritários em sequência) e métricas rápidas: **Fechados hoje**, **Em aberto hoje**, **Atrasados** e **Total de hoje**. O contador de pendências aparece no item **Hoje** do rail e no sino da central de notificações, atualizando na hora a cada alteração.
 
 ### Dashboard
-Abas **Visão geral** e **Métricas do workspace** (`/dashboard`; `/metricas` redireciona para a aba de métricas). A visão geral traz KPIs de tarefas/entregas/lead time/cycle time, digest do standup por IA, bullet list de registro, relatórios de ontem por projeto, uso de IA do dia, atividade recente e projetos. A aba de métricas reúne throughput semanal, distribuição por tipo/prioridade e ranking por projeto. Os dados vêm de `/api/projects/metrics`, `/api/activity`, `/api/projects` e `/api/ai/usage`.
+Abas **Visão geral** e **Métricas do workspace** (`/dashboard`; `/metricas` redireciona para a aba de métricas), acessível como visão secundária pelo Hoje e pela paleta. A visão geral traz KPIs de tarefas/entregas/lead time/cycle time, digest do standup por IA, bullet list de registro, relatórios de ontem por projeto, uso de IA do dia, atividade recente e projetos. A aba de métricas reúne throughput semanal, distribuição por tipo/prioridade e ranking por projeto. Os dados vêm de `/api/projects/metrics`, `/api/activity`, `/api/projects` e `/api/ai/usage`.
 
 ### Board Kanban e Roadmap
-Board horizontal com colunas customizáveis por projeto, filtros por prioridade/épico/tag/origem/responsável, seletor de sprint, WIP limits, quick-add e botão **Mover →** para avançar tarefas. Colunas grandes mostram um lote inicial de cards e liberam o restante em **Mostrar mais**. Clicar no card abre o detalhe com descrição, checklist, comentários e dependências. Agentes sempre criam tarefas de revisão (`requiresHuman: true`).
+Board horizontal com colunas customizáveis por projeto, filtros por prioridade/épico/tag/origem/responsável, seletor de sprint sincronizado com a topbar, WIP limits, quick-add e botão **Mover →** para avançar tarefas. Colunas grandes mostram um lote inicial de cards e liberam o restante em **Mostrar mais**. Clicar no card abre o detalhe no **inspector lateral** (com descrição, checklist, comentários e dependências) sem perder o board; o card fica linkável por `?task=CODE`. A aba **Goals** permite criar/acompanhar objetivos do projeto dentro do próprio board. Agentes sempre criam tarefas de revisão (`requiresHuman: true`).
 
-A aba **Roadmap** do board apresenta o projeto como **mapa mental/fluxograma SVG** (projeto → Módulos → Fases/sprints → Marcos → Próximos), com progresso por módulo/entrega, status coloridos, zoom e tooltips; os mesmos filtros de métricas (`exclude`, `excludeDeprioritized`) valem para tela, PDF e API.
+A aba **Roadmap** do board apresenta o projeto como **mapa mental/fluxograma SVG** (projeto → Módulos → Fases/sprints → Marcos → Próximos), com progresso por módulo/entrega, status coloridos, zoom e tooltips; os mesmos filtros de métricas (`exclude`, `excludeDeprioritized`) valem para tela, PDF e API. As abas do board aceitam `?view=board|metrics|roadmap|goals|daily|planning`.
 
 ### Reviews de código
 `/reviews` reúne os reviews técnicos em duas abas:
@@ -183,19 +199,20 @@ A aba **Roadmap** do board apresenta o projeto como **mapa mental/fluxograma SVG
 - API: `/api/projects/{id}/pr-reviews` (+ `/diff`, `/export.md`, `/send`, `/reopen`), `/api/projects/{id}/reviews` (+ `/export.md`, `/send`, `/reopen`) e `/api/projects/{id}/code-review` (+ `/branches`, `/sessions`, `/sessions/{sid}`, `/revision`, `/files/{fid}/diff|review`, `/comments`, `/questions`, `/report`, `/export.md`, `/attach`).
 
 ### Gestão de pessoas
-`/gestao` unifica o acompanhamento do time em duas abas:
+`/gestao` unifica o acompanhamento do time em três abas:
 - **Reviews**: avaliação semanal por pessoa no formato do vault (competências técnicas/comportamentais, comentário e evidências), com comparação entre semanas. `/reviews?tab=semanais` redireciona para cá.
 - **1:1**: pessoas, encontros, checklist por fase, notas/transcrição, documentos e análises/planos por IA. `/um-a-um` redireciona para `/gestao?tab=1a1`.
-- API: `/api/people`, `/api/people/{id}/one-on-ones` (+ docs, plano, análise) e `/api/projects/{id}/reviews`.
+- **Time**: relatório semanal por membro a partir do board + anotações, navegação de semanas e exportação. `/time` redireciona para `/gestao?tab=time`.
+- API: `/api/people`, `/api/people/{id}/one-on-ones` (+ docs, plano, análise), `/api/projects/{id}/reviews` e `/api/projects/{id}/team-weekly`.
 
 ### Assistente e Coach proativo
 Assistente de IA interno com provedor configurável por workspace (LM Studio, opencode, Claude Code CLI ou qualquer API compatível com OpenAI), construído com LangGraph e ferramentas internas. Lê o board, sugere prioridades, cria TODOs e comenta tarefas.
 
-**Coach proativo:** dicas curtas ao longo do dia em um card de notificação com visual próprio. O contexto considera apenas o **fluxo ativo** (Doing/Dev Review/Dev Box/In Test/Rework), o **plano de hoje (TODOs)** e vencidos; itens de backlog/refinamento/prontos e já testados/verificados são trabalho futuro e não são tratados como parados, evitando dicas genéricas de limpeza de WIP. Configurável em Configurações → Coach proativo; `GET /api/coach/tip`.
+**Coach proativo:** dicas curtas ao longo do dia exibidas sob demanda na **Central de notificações** (sem cards flutuantes cobrindo a tela). O contexto considera apenas o **fluxo ativo** (Doing/Dev Review/Dev Box/In Test/Rework), o **plano de hoje (TODOs)** e vencidos; itens de backlog/refinamento/prontos e já testados/verificados são trabalho futuro e não são tratados como parados, evitando dicas genéricas de limpeza de WIP. Configurável em Configurações → Coach proativo; `GET /api/coach/tip`.
 
 ### Lembretes por horário e fechamento do dia
-- **Lembretes por horário** (Configurações → Lembretes por horário): padrões **09:00** (planejar o dia), **12:00** (pausa para almoço + registrar o período da manhã) e **17:00** (finalização do dia + planejar amanhã), editáveis/adicionáveis por workspace. Cada um vale por 2h após o horário e dispara notificação do sistema + card no app com o resumo dos TODOs (abertos, vencidos e próximos).
-- **Fechamento do dia**: após as 18h, lembrete a cada 10 min até confirmar; reflexão guiada em 3 passos (colar doc de daily → perguntas → síntese) e histórico por dia alimentando o briefing do dia seguinte.
+- **Lembretes por horário** (Configurações → Lembretes por horário): padrões **09:00** (planejar o dia), **12:00** (pausa para almoço + registrar o período da manhã) e **17:00** (finalização do dia + planejar amanhã), editáveis/adicionáveis por workspace. Cada um vale por 2h após o horário e dispara notificação do sistema + item na central de notificações/Hoje com o resumo dos TODOs (abertos, vencidos e próximos).
+- **Fechamento do dia**: após as 18h, o Hoje mostra um aviso e a central de notificações um item para abrir o diálogo (não abre sozinho); reflexão guiada em 3 passos (colar doc de daily → perguntas → síntese) e histórico por dia alimentando o briefing do dia seguinte.
 - API: `GET/PUT /api/settings/reminders`, `GET /api/reminders/due`, `POST /api/reminders/{id}/dismiss`, `GET /api/day-closing`, `POST /api/day-closing/questions|review`.
 
 ### Sincronização na rede (maestro entre computadores)
@@ -260,9 +277,10 @@ Guia de uso da aplicação com 12 seções, incluindo explicações de cada tela
 
 ### Recursos gerais
 - Tema dark/light/sistema/automático com toggle no Topbar
-- Notificações flutuantes com superfície própria (Dica do agente, TODOs para agora, lembretes por horário) e ações alinhadas
-- Reuniões fixa no topo da sidebar: azul com borda em repouso, vermelha e pulsando durante gravação
-- Busca global (Ctrl+K), paleta de comandos e atalhos de teclado
+- Central de notificações no sino (TODOs para agora, lembretes, fechamento do dia e dica do coach), sem overlays flutuantes cobrindo o conteúdo
+- Gravar/Reuniões em destaque na topbar e no rail: azul contornado em repouso, vermelho e pulsando durante gravação ao vivo
+- Paleta de comandos/ações (`Ctrl K`, `/`, `N`, atalhos `g`+área) e barra inferior de navegação no mobile
+- Inspector lateral com deep links (`?task=`, `?todo=`) preservando o contexto da lista/board
 - Workspaces isolados com bancos separados; backup do banco (com cópia e restauração)
 - Sincronização com Obsidian vault por workspace e sincronização LAN do maestro entre computadores
 - Nota do dia, fechamento guiado e rotina agendada de relatórios/PDF
@@ -364,16 +382,18 @@ A API roda em `http://127.0.0.1:9777/api` sem autenticação. Endpoints principa
 
 ## Capturas de tela
 
-Capturas reais do app (shell + web UI), 1440×900, **tema Polymarket Desk (dark navy + verde)**, workspace **Exemplo** (projeto fictício **Portal do Cliente**, 26 tarefas e TODOs de demonstração — **nenhum dado do workspace GAV**), em **22/12/2026**:
+Capturas reais do app (shell + web UI), 1440×900, **tema Polymarket Desk (dark navy + verde)**, workspace **Exemplo** (projeto fictício **Portal do Cliente**, 26 tarefas e TODOs de demonstração — **nenhum dado do workspace GAV**), em **25/12/2026**:
 
-![Dashboard](docs/prints/dashboard.png?v=20261222)
-![Board kanban](docs/prints/board.png?v=20261222)
-![Roadmap em mapa mental](docs/prints/roadmap.png?v=20261222)
-![TODOs](docs/prints/todos.png?v=20261222)
-![Para Hoje](docs/prints/para-hoje.png?v=20261222)
-![Métricas do workspace](docs/prints/metricas.png?v=20261222)
-![Reviews de PR](docs/prints/reviews-pr.png?v=20261222)
-![Reuniões](docs/prints/reunioes.png?v=20261222)
+![Hoje](docs/prints/hoje.png?v=20261225)
+![Dashboard](docs/prints/dashboard.png?v=20261225)
+![Board kanban](docs/prints/board.png?v=20261225)
+![Roadmap em mapa mental](docs/prints/roadmap.png?v=20261225)
+![TODOs](docs/prints/todos.png?v=20261225)
+![Para Hoje](docs/prints/para-hoje.png?v=20261225)
+![Métricas do workspace](docs/prints/metricas.png?v=20261225)
+![Reviews de PR](docs/prints/reviews-pr.png?v=20261225)
+![Reuniões](docs/prints/reunioes.png?v=20261225)
+![Gestão](docs/prints/gestao.png?v=20261225)
 
 As capturas antigas da GUI Qt (legado) continuam em `local-client/docs/screenshots/`
 

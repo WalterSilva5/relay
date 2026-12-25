@@ -178,6 +178,17 @@ Sem autenticação. Tarefas identificadas por código (`KEY-NUM`, ex: `DEMO-1`) 
 - API: `GET /api/daily-briefings?date=`, `GET /api/daily-startup/status`, `POST /api/daily-startup/run` (`{"force": true}`).
 - Dashboard mostra "Relatórios do dia" com botão "Gerar agora".
 
+### Shell e navegação (UI React — Hoje + 5 áreas)
+
+- `shell/AppShell.jsx` + `shell/Sidebar.jsx` + `shell/Topbar.jsx` + `shell/CommandPalette.jsx` + `shell/NotificationCenter.jsx`: novo padrão de interface com rail curto de 5 áreas (**Hoje** `/hoje`, **Trabalho** `/board`, **Código** `/reviews`, **Gestão** `/gestao`, **Conhecimento** `/conhecimento`), topbar com contexto persistente (Workspace/Projeto/Sprint via `shell/context.js`, eventos `relay:project-changed`/`relay:sprint-changed`), busca/ações (`Ctrl K`, `/`, `N`, `R`, sequência `g`+área), botão Gravar/Reuniões (azul contornado em repouso, vermelho/pulsando só gravando) e sino da central de notificações. No mobile há gaveta + barra inferior fixa com as 5 áreas e captura rápida de TODO. Rail desktop recolhível (`w-16`/`w-[248px]`) e persistido em `relay.sidebarRail`.
+- `pages/Hoje.jsx` + `components/hoje/utils.js`: cockpit diário em `/hoje` (rota inicial `/`): objetivo do dia (`getTodayGoal`), métricas (fechados/abertos/atrasados/total), foco com captura rápida e concluir/adiar/reabrir, agenda com horários, lembretes ativos, reuniões recentes/gravação, pendências de PR/code review, cards em andamento e atalhos. Escuta `TODOS_CHANGED_EVENT`/`TODOS_REFRESH_EVENT`/`focus` e `relay:project-changed`.
+- `shell/NotificationCenter.jsx`: substitui os cards flutuantes (`CoachTip`, `PendingTodosReminder`, `ScheduledReminders` não são mais renderizados no `App.jsx`). Agrega `getPendingTodos` (concluir/adiar), `getDueReminders` (dispensar), `getDayClosing` (item pós-horário que dispara `relay:open-day-closing`) e dica do coach sob demanda (guarda de 5 min). `components/DayClosingDialog.jsx` não abre mais sozinho: escuta `relay:open-day-closing`.
+- `shell/CommandPalette.jsx`: navegação + ações (novo TODO inline via `addTodo`, abrir Reuniões/Gravar, encerrar dia) e busca global `/api/search`; escuta `relay:quick-todo`.
+- `ui/Inspector.jsx`: painel lateral direito para detalhes de card (`components/TaskDetail.jsx`) e TODO (`components/TodoDetailsDialog.jsx`). `Board.jsx` suporta `?task=CODE` e `?view=...`; `Todos.jsx` suporta `?todo=CODIGO|ID`; fechar limpa o parâmetro preservando o resto da URL. O board ganhou a aba **Goals** (`Goals.jsx` embedded com `projectId` fixo) e o sprint do board sincroniza com o seletor da topbar.
+- `pages/ConhecimentoHub.jsx`: hub com abas `base`, `memoria`, `biblioteca`, `estudos`, `skills`, `guia`, `ingles`, `traducao`; páginas correspondentes aceitam `embedded`. Rotas antigas redirecionam para `/conhecimento?tab=...`.
+- `pages/GestaoHub.jsx`: abas `reviews`, `1a1`, `time` (Reviews, 1:1 e Time embedded); `/um-a-um` → `/gestao?tab=1a1`; `/time` → `/gestao?tab=time`. `Time.jsx` aceita `embedded` e mantém a navegação de semana no topo.
+- Rotas: `/` → `/hoje`; `/trabalho` → `/board`; `/codigo` → `/reviews`; `/reviews-pr` → `/reviews?tab=pr`; `/dashboard`, `/todos`, `/calendario`, `/reunioes`, `/assistente`, `/projetos`, `/goals`, `/ferramentas`, `/configuracoes` seguem acessíveis como visões secundárias por Hoje/paleta. `BoardIndex` sem projeto ativo mostra estado explícito + atalho para `/projetos` (não escolhe mais o primeiro projeto).
+
 ### TODOs (pendências + nota do dia)
 
 - A antiga tela "Meu Dia" virou a aba **Nota do dia** dentro de `/todos` (nota markdown, relatório do dia e atividade). `/meu-dia` redireciona para `/todos`; item removido da navegação e da paleta.
@@ -204,8 +215,8 @@ Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+
 
 ### Gestão de pessoas (`/gestao`)
 
-- `pages/GestaoHub.jsx`: tela única de gestão com abas **Reviews** (avaliação semanal por pessoa, componente `Reviews.jsx` em modo embedded) e **1:1** (componente `UmAUm.jsx` em modo embedded); `/reviews?tab=semanais` e `/um-a-um` redirecionam para cá. Sidebar usa o item **Gestão** no lugar do antigo 1:1; `/time` segue separado.
-- `UmAUm.jsx` ganhou `embedded` (esconde o PageHeader e mantém o botão "Nova pessoa" no topo).
+- `pages/GestaoHub.jsx`: tela única de gestão com abas **Reviews** (avaliação semanal por pessoa, `Reviews.jsx` embedded), **1:1** (`UmAUm.jsx` embedded) e **Time** (`Time.jsx` embedded); `/reviews?tab=semanais` e `/um-a-um` redirecionam para cá e `/time` redireciona para `/gestao?tab=time`. Sidebar usa o item **Gestão** no lugar do antigo 1:1/Time.
+- `UmAUm.jsx` e `Time.jsx` aceitam `embedded` (escondem o PageHeader; 1:1 mantém "Nova pessoa" no topo e Time mantém a navegação de semana).
 
 ### Sincronização na rede (maestro entre computadores)
 
@@ -221,7 +232,7 @@ Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+
 - `relay/reminders.py`: lembretes diários configuráveis por workspace (`settings.json` → `reminders`), padrões 09:00 (planejar o dia), 12:00 (pausa/almoço + registrar a manhã) e 17:00 (finalização do dia + planejar amanhã). Janela de 2h após o horário; notificação do sistema (`notify-send`) uma vez por dia por lembrete, com resumo dos TODOs abertos/vencidos e próximo item (`RTD-XXXXXX`).
 - Estado diário em `<workspace>/reminders_state.json` (`notified`, `dismissed`). Thread no sidecar/N: `reminders.start_scheduler()`.
 - API: `GET/PUT /api/settings/reminders`, `GET /api/reminders/due` (lembretes ativos + resumo dos TODOs), `POST /api/reminders/{id}/dismiss`.
-- UI: Configurações → "Lembretes por horário" (editar horário/título/mensagem, ativar, remover, adicionar); card `ScheduledReminders` no canto (junto do `PendingTodosReminder`) com contagem/lista de TODOs e botão "Abrir TODOs".
+- UI: Configurações → "Lembretes por horário" (editar horário/título/mensagem, ativar, remover, adicionar); os lembretes ativos aparecem no Hoje e na `shell/NotificationCenter.jsx` (cartão flutuante antigo não é mais renderizado) com contagem/lista de TODOs e ações; o sistema continua notificando via `notify-send`.
 
 ### Uso de IA e rotina agendada
 
@@ -236,7 +247,7 @@ Os itens do plano são **TODOs** (tabela `todos`, fonte única): `due_at` = dia+
 - `relay/db/models.py`: `Person` (nome, papel, líder/liderado, `doc_dir` por pessoa) e `OneOnOne` (checklist, notas, transcrição, plano, análise, acordos).
 - `relay/one_on_one.py`: templates de checklist (quem conduz × entrevistado), leitura do diretório de docs (só `.md`/`.pdf`, sem traversal), gravação de `plano-1-1-*`/`analise-1-1-*` no padrão do vault e prompts de plano/análise.
 - `relay/api/ext_one_on_one.py`: CRUD `/api/people`, `/api/people/{id}/one-on-ones`, docs e `POST /one-on-ones/{id}/plan|analyze`.
-- UI: página **1:1** (sidebar), com pessoas, histórico, checklist por fase, notas/transcrição e botões de IA. Não entra em métricas, relatórios nem contexto de projeto.
+- UI: aba **1:1** dentro de `/gestao?tab=1a1`, com pessoas, histórico, checklist por fase, notas/transcrição e botões de IA. Não entra em métricas, relatórios nem contexto de projeto.
 
 ### Memória agentic (por workspace)
 - `GET /api/memory` — listar (`?q&kind&projectId&taskId&tags&limit`)
